@@ -1,0 +1,159 @@
+# Rewriting Voges Click in C++ and Qt
+
+Voges Click 1.x is a Flutter app. It works, and after the work in [performance.md](../performance.md) it paints at the pace of the display on an 8192 × 8192 picture with 24 layers. It still does not feel like a desktop image editor: the window, menus, panels and dialogs are drawn by Flutter instead of the system, every pixel operation runs in Dart, and pen pressure, docking panels and native menus would all have to be built by hand.
+
+Version 2.0 is the same editor written in C++ with Qt 6. This page is the plan: the decisions, what must not change for the people who already use it, the milestones and what ends each one. The rules for the code itself are in [engineering-rules.md](engineering-rules.md).
+
+## Goals
+
+1. **Feel native on the three systems.** System menus (including the macOS menu bar), docking panels, the system's file dialogs, its shortcuts and its high-DPI handling.
+2. **Be faster than 1.2 everywhere it is measured**, starting with the steps of [performance.md](../performance.md), and also on the low-end Intel Chromebooks of the Escola Celita fleet, not only on an M1 Pro.
+3. **Lose nothing.** Everything 1.2.1 does, 2.0 does, and files saved by one open in the other.
+4. **Code that stays easy to change** as the [roadmap](../roadmap.md) grows: layers that depend in one direction, tests on every rule, and tools that keep it that way without anyone having to remember.
+
+Not a goal: new features. Until 2.0 ships, the roadmap waits; 1.x only gets bug fixes.
+
+## Decisions
+
+Each decision says what was chosen and why. Changing one means editing this section first.
+
+| # | Decision | Why |
+| --- | --- | --- |
+| D1 | **C++23 and Qt 6 Widgets**, Qt 6.8 LTS or newer | Widgets is the toolkit of the desktop editors that feel at home on each system (Krita is Qt). Docks, toolbars, native menus, model/view and `QTabletEvent` for pen pressure and tilt come with it. C++23 only as far as the three compilers in CI agree (`std::expected`, `std::to_underlying`, `std::span`); CI is the judge. |
+| D2 | **Same repository, in `native/`**, next to the Flutter app until 2.0 | The tests, the benchmark, the release workflow and the history stay in one place, and the Dart tests can be read as the specification while porting. At the switch, the Flutter folders are deleted and `native/` stays where it is. |
+| D3 | **Qt ships inside the package on all three systems**, including the Linux `.deb` | One Qt version everywhere, no distribution matrix. Debian 12 and Ubuntu 24.04 carry Qt 6.4, too old for D5. This is what the `.deb` already does with the Flutter engine. |
+| D4 | **The canvas draws on the GPU through `QRhiWidget`** (Qt 6.7+), behind one adapter class | Metal on macOS, Direct3D on Windows, OpenGL or Vulkan on Linux, from one code path. `QRhi` has a weaker compatibility promise than the rest of Qt, so only the canvas adapter may include it. |
+| D5 | **Layers are stored as tiles of 256 × 256 straight RGBA, 8 bits per channel**; compositing produces premultiplied tiles for display | Straight alpha loses nothing when a pixel is erased to nearly transparent and painted back, and matches PSD. Premultiplied is what the GPU blends. The pixel type is one alias, so 16 and 32 bits (roadmap phase 5) change one place. |
+| D6 | **The updater stays the shared Voges Updater app**, launched as a separate program on all three systems | The whole suite updates from one place, with the Ed25519-signed `SHA256SUMS.txt` it already checks. Click itself only reads the latest version number. On macOS this is already how it works; on Windows and Linux the updater has to be built as its own program in `voges-word`. |
+| D7 | **Qt Linguist for the interface languages** (English, Portuguese, Spanish), with the system language by default and the choice in the File menu, as now | The standard Qt path: `lupdate` finds the strings, `.ts` files are reviewed like code. |
+| D8 | **Qt Test for every test**; the domain and application tests compile without linking Qt into the code under test | One framework, the one the Qt community uses, and the layering stays honest (see the rules). |
+| D9 | **Version 2.0.0**, released with the same names and identities as 1.x (below) | People on 1.2 get 2.0 through the updater they already have. |
+
+## What must not change
+
+A 1.x installation updates to 2.0 in place, and nothing a person set up is lost. Before 2.0 ships, each line below is checked on a real machine of that system.
+
+| What | Value to keep |
+| --- | --- |
+| macOS bundle identifier | `com.omanoloneto.vogesClick`, sandboxed, with Voges Updater in `Contents/Helpers` |
+| Windows installer | Inno Setup `AppId` `{00510662-5D67-44D0-A644-09B03720C65D}`, per-user install without administrator rights, the same "Open with" registration that never takes over as the default program |
+| Linux package | name `voges-click`, desktop file `com.omanoloneto.voges_click.desktop` |
+| Release assets | `VogesClick-macos.dmg`, `VogesClick-windows-setup.exe`, `voges-click-linux-amd64.deb`, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` with the same signing key |
+| Files | every format 1.2.1 opens and saves; a `.psd` saved by 1.2.1 opens in 2.0 with the same pixels, and the other way round |
+| Settings | the chosen interface language, read once from the 1.x preferences and written to `QSettings` |
+| Privacy | nothing is sent anywhere except the request for the latest version number |
+
+## Architecture in one picture
+
+```
+            app (main.cpp: wires everything, nothing else)
+             │
+     ┌───────┴────────┐
+     ui               infrastructure
+  (Qt Widgets)     (Qt Gui, Network: files, PSD, clipboard,
+     │              settings, update check, GPU canvas)
+     └───────┬────────┘
+        application
+   (use cases, commands, undo, ports)
+             │
+          domain
+ (document, layers, tiles, blending, selection,
+  flood fill, transforms: plain C++, no Qt)
+```
+
+Arrows point to what a layer may use; nothing points up. Each box is a CMake library, so a forbidden include is a compile error, not a review comment. The details are in [engineering-rules.md](engineering-rules.md#architecture).
+
+## Milestones
+
+Each milestone ends when all of its exit criteria hold, in CI where they can be. Work starts on the next one only then; M3 can stop the whole rewrite.
+
+### M0: skeleton
+
+- `native/` with `CMakeLists.txt`, `CMakePresets.json` (debug, release, asan for each system) and the five libraries of the picture above, empty.
+- `.clang-format`, `.clang-tidy` and the clazy checks of the rules; warnings are errors.
+- A CI workflow that builds and tests on Windows, macOS and Linux, plus a Linux job with AddressSanitizer and UndefinedBehaviorSanitizer.
+- An empty main window with a menu bar, in the three languages.
+
+**Exit:** CI is green on the three systems; a test proves that a domain file including a Qt header does not compile.
+
+### M1: the engine
+
+- Tiles, tiled image, layer, document, the 17 blend modes, opacity, the compositor for a dirty region, flood fill, color matrices, opaque bounds, free transform math.
+- Undo and redo as commands that keep only the tiles they changed, with the memory budget of 1.2.
+- Each Dart test of these parts (`tiled_image_test`, `history_test`, `color_matrix_test`, `flood_fill_test`, `opaque_bounds_test`, `free_transform_test`) ported first, then the code that passes it. Reference images for each blend mode, compared with a tolerance of one step per channel.
+- A headless benchmark: composite the 8192 × 8192, 24-layer picture of `benchmark/large_picture.dart` and repaint a 400 px brush dab.
+
+**Exit:** ported tests pass; the benchmark runs in CI and its numbers are written in `docs/qt/benchmarks.md`.
+
+### M2: files
+
+- PSD reader and writer (layers, opacity, blend modes, visibility, names), ported from `psd_reader.dart` and `psd_writer.dart` with `psd_test` first.
+- PNG, JPEG, BMP, GIF, WebP, TIFF, TGA and ICO through `QImageReader` and `QImageWriter` (Qt Image Formats for WebP, TIFF and TGA).
+- A fuzz target for the PSD reader (libFuzzer, Linux), run in CI for a fixed time on every pull request and longer every night.
+- A folder of real `.psd` files saved by Photoshop, GIMP, Photopea, Krita and Affinity (roadmap phase 0, item 2), each opened in a test.
+
+**Exit:** every file of 1.2.1's tests and of the real-file folder opens with the expected pixels; a picture saved by 2.0 opens in 1.2.1 and in Photopea; one hour of fuzzing without a crash or a sanitizer report.
+
+### M3: canvas go/no-go
+
+- The canvas adapter on `QRhiWidget`: tiles uploaded once and updated by region, zoom and pan, the brush and the eraser on a layer, undo.
+- The steps of `performance.md` that only need these parts (brush, pencil, eraser, undo, redo, opacity slider, zoom, pan), measured the same way: frame pacing and memory on the 8192 × 8192 picture.
+
+**Exit, all of them:** on the M1 Pro, every measured step is at least as good as the "Now" column of `performance.md`; on a Celita Chromebook (Intel, Linux) painting keeps the pace of the display at "fit on screen"; pen pressure changes size and opacity on a tablet on each system.
+
+**If it does not pass,** the rewrite stops here and the numbers go to this page with what was tried. Everything up to M3 is small enough to throw away; everything after it is not.
+
+### M4: the editor
+
+Everything in the parity checklist below, with the layout of 1.2.1 rebuilt from Qt parts: tools in a toolbar on the left, the options bar on top, color and layers as dock widgets on the right, pictures as tabs.
+
+**Exit:** every line of the checklist is ticked, each one with a test (unit for the rule, `QTest` for the interaction); the README's shortcut table works key for key.
+
+### M5: packages and updates
+
+- `.dmg`, Inno Setup installer and `.deb`, each with Qt inside (`macdeployqt`, `windeployqt`, and a deploy step for Linux), built by the release workflow.
+- Voges Updater as a standalone program on Windows and Linux (work in `voges-word`), shipped inside each package as on macOS.
+- The `.deb` inside `celita-os-completo`: measured size, and the dependencies it needs from Debian 13.
+
+**Exit:** on a real machine of each system, an installed 1.2.1 updates itself to a 2.0 release candidate, keeps its language setting and still opens `.psd` from "Open with"; the Celita image boots with 2.0 and opens the editor.
+
+### M6: 2.0
+
+Release 2.0.0. In the same pull request, the Flutter folders (`lib`, `test`, `linux`, `macos`, `windows`, `benchmark`, `pubspec.*`, `l10n.yaml`, `analysis_options.yaml`) are deleted, the README is rewritten for the new build, and the roadmap continues from phase 0.
+
+## Parity checklist
+
+From the "What it does" list of the README for 1.2.1. A line is ticked when it works and has its test.
+
+| Area | What 2.0 must do |
+| --- | --- |
+| Layout | Tools left, tool options on top, color and layers panels right, picture in the middle |
+| Tabs | Several pictures, each with its zoom, place and undo history; copy in one, paste in another; closing with unsaved changes asks |
+| Layers | Add, duplicate, rename, delete, hide, reorder, merge down, flatten, opacity, 17 blend modes |
+| Painting | Brush (size, hardness, opacity), pencil, eraser, paint bucket with tolerance, gradient, line, rectangle, ellipse, text with size and bold, foreground and background colors, color picker |
+| Selecting | Rectangle, ellipse, lasso; painting stays inside; invert, fill, copy, cut, paste as a new layer, crop to it |
+| Moving | Move tool and arrow-key nudge |
+| Free transform | Handles to move, scale, flip and rotate a layer or a selection |
+| Picture | Crop, resize, rotate, flip |
+| Adjustments | Brightness/contrast and hue/saturation with live preview, invert, grayscale |
+| Editing | Undo and redo for every change |
+| Files | Open PSD, PNG, JPEG, BMP, GIF, WebP, TIFF, TGA, ICO, several at once; save PSD with layers, PNG, JPEG, BMP; "Open with" from the system without becoming the default |
+| View | Zoom and hand tools; zoom and picture size in the status bar |
+| Languages | English, Portuguese, Spanish; system language by default, choice in the File menu |
+| Updates | Check on start, status in the status bar, ask about unsaved changes, close and open Voges Updater |
+| Shortcuts | Every line of the README's keyboard table |
+
+## Risks
+
+| Risk | What is done about it |
+| --- | --- |
+| The GPU canvas is slower than Flutter's on weak machines | M3 measures it on a Celita Chromebook before the editor is built, and can stop the rewrite |
+| A malicious `.psd` crashes the app or worse | Bounds-checked reader, limits on sizes, fuzzing in CI (rules: [security](engineering-rules.md#security)) |
+| The rewrite drags on while 1.x needs fixes | 1.x stays buildable on `main` until M6; fixes go there with a test, and the same test is ported |
+| Bundled Qt makes the Celita package too big for its apt repository | Measured in M5; the Celita side already has a size budget to check against |
+| `QRhi` changes between Qt releases | Only the canvas adapter includes it, and Qt is pinned per release |
+| Updating from 1.x breaks for someone | The compatibility table above, checked on real machines in M5 |
+
+## How this page changes
+
+When a milestone ends, its section gets the date and a link to the pull request that closed it. A decision that changes is edited in place with the date and the reason, never silently.
