@@ -10,7 +10,7 @@ namespace click::domain {
 
 namespace {
 
-bool idsAreUnique(const std::vector<Layer> &layers)
+[[maybe_unused]] bool idsAreUnique(const std::vector<Layer> &layers)
 {
     for (auto first = layers.begin(); first != layers.end(); ++first) {
         const bool repeated = std::any_of(std::next(first), layers.end(),

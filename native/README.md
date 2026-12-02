@@ -24,6 +24,7 @@ git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' | xargs clang-forma
 git ls-files 'src/*.cpp' 'tests/*.cpp' ':!tests/layering' | xargs clang-tidy -p build/debug --quiet
 cmake --build --preset debug --target update_translations   # then translate what is new in translations/
 ctest --preset debug && ctest --preset asan
+cmake --preset release && cmake --build --preset release   # o que só serve ao assert aparece aqui como não usado
 ```
 
 On macOS, `clang-tidy` from Homebrew needs the SDK: add `--extra-arg=-isysroot --extra-arg="$(xcrun --show-sdk-path)"`.
