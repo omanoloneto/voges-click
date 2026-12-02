@@ -28,7 +28,7 @@ The plan these rules serve is in [plan.md](plan.md).
 | Tool | Rule |
 | --- | --- |
 | Language | C++23, limited to what MSVC, AppleClang and GCC in CI all compile. No compiler extensions (`/permissive-` on MSVC). |
-| Qt | 6.8 LTS or newer, the same version in every package of a release, pinned in CI. |
+| Qt | The code builds with 6.8 or newer. One version is pinned in CI and goes in every package of a release; it is the newest release line that builds on the three systems (the open-source 6.8 line ended at 6.8.3, which no longer links against the current macOS SDK). |
 | Build | CMake with `qt_standard_project_setup()` and `CMakePresets.json`. Presets: `debug`, `release`, `asan` (Linux and macOS). Nothing is configured by hand outside a preset. |
 | Warnings | GCC and Clang: `-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Wnon-virtual-dtor -Wold-style-cast -Werror`. MSVC: `/W4 /WX /permissive-`. Qt and third-party headers come in as system includes, so their warnings do not count. |
 | Format | `clang-format`, with the file in `native/.clang-format`. CI fails on any difference. Formatting is never discussed in review. |

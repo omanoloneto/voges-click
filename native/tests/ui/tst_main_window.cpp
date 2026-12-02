@@ -48,7 +48,8 @@ private Q_SLOTS:
 
         QCOMPARE(store.language, std::optional {InterfaceLanguage::Spanish});
         // o Qt avisa a troca de idioma por evento, na volta seguinte do laço
-        QTRY_COMPARE(menu(window, u"fileMenu"_s)->title(), u"&Archivo"_s);
+        QCoreApplication::processEvents();
+        QCOMPARE(menu(window, u"fileMenu"_s)->title(), u"&Archivo"_s);
         QCOMPARE(menu(window, u"languageMenu"_s)->title(), u"&Idioma"_s);
         QCOMPARE(action(window, u"systemLanguageAction"_s)->text(), u"Idioma del &sistema"_s);
         QVERIFY(action(window, u"languageAction_es"_s)->isChecked());
@@ -66,7 +67,8 @@ private Q_SLOTS:
         action(window, u"systemLanguageAction"_s)->trigger();
 
         QCOMPARE(store.language, std::nullopt);
-        QTRY_COMPARE(menu(window, u"fileMenu"_s)->title(), u"&Arquivo"_s);
+        QCoreApplication::processEvents();
+        QCOMPARE(menu(window, u"fileMenu"_s)->title(), u"&Arquivo"_s);
     }
 
     void languageNamesAreNeverTranslated()
