@@ -1,0 +1,12 @@
+add_library(click_application STATIC
+    interface_language.cpp
+    interface_language.h
+    language_choice.cpp
+    language_choice.h
+    language_store.h
+    picture_history.cpp
+    picture_history.h
+)
+target_include_directories(click_application PUBLIC ..)
+target_link_libraries(click_application PUBLIC click_domain)
+click_enable_warnings(click_application)
