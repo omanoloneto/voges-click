@@ -76,6 +76,8 @@ Each milestone ends when all of its exit criteria hold, in CI where they can be.
 
 **Exit:** CI is green on the three systems; a test proves that a domain file including a Qt header does not compile.
 
+Done on 2026-12-01, in [#12](https://github.com/omanoloneto/voges-click/pull/12). CI pins Qt 6.10.3: the open-source 6.8 line ended at 6.8.3, which does not link against the current macOS SDK, and the installer tool used in CI does not find 6.11 for Windows yet.
+
 ### M1: the engine
 
 - Tiles, tiled image, layer, document, the 17 blend modes, opacity, the compositor for a dirty region, flood fill, color matrices, opaque bounds, free transform math.

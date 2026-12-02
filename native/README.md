@@ -13,7 +13,7 @@ cmake --build --preset debug
 ctest --preset debug
 ```
 
-When Qt is not where CMake looks, point `CMAKE_PREFIX_PATH` at it (for example `~/Qt/6.8.3/macos`).
+When Qt is not where CMake looks, point `CMAKE_PREFIX_PATH` at it (for example `~/Qt/6.10.3/macos`).
 
 The presets are `debug`, `release` and `asan` (AddressSanitizer and UndefinedBehaviorSanitizer, not on Windows).
 
