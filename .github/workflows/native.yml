@@ -17,9 +17,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # o código compila a partir do Qt 6.8; a CI fixa o 6.11 porque o 6.8 aberto parou no 6.8.3,
-  # que não liga com o Xcode atual (framework AGL removido do SDK)
-  QT_VERSION: 6.11.3
+  # o código compila a partir do Qt 6.8; a CI fixa o 6.10 porque o 6.8 aberto parou no 6.8.3, que não
+  # liga com o Xcode atual (framework AGL removido do SDK), e o aqtinstall ainda não acha o 6.11 do Windows
+  QT_VERSION: 6.10.3
   AQT_VERSION: 3.3.0
   CLANG_FORMAT_VERSION: 23.1.5
   CLANG_TIDY_VERSION: 23.1.6
