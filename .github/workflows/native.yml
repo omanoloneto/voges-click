@@ -70,6 +70,10 @@ jobs:
           cmake --build --preset release
           ctest --preset release
 
+      - name: Benchmark
+        if: runner.os != 'Windows'
+        run: ./build/release/benchmarks/bench_large_picture
+
       # o Ninja precisa do ambiente do MSVC, que só o vcvars monta
       - name: Build and test (Windows)
         if: runner.os == 'Windows'
@@ -81,6 +85,11 @@ jobs:
           cmake --preset release || exit /b 1
           cmake --build --preset release || exit /b 1
           ctest --preset release || exit /b 1
+
+      - name: Benchmark (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: build\release\benchmarks\bench_large_picture.exe
 
   sanitizers:
     name: Sanitizers
@@ -125,7 +134,7 @@ jobs:
           echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/qt/$QT_VERSION/gcc_64" >> "$GITHUB_ENV"
 
       - name: Format
-        run: git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' | xargs clang-format --dry-run --Werror
+        run: git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' 'benchmarks/*.cpp' | xargs clang-format --dry-run --Werror
 
       - name: Translations are complete
         run: |
@@ -149,7 +158,7 @@ jobs:
 
       - name: clang-tidy
         run: |
-          git ls-files 'src/*.cpp' 'tests/*.cpp' ':!tests/layering' \
+          git ls-files 'src/*.cpp' 'tests/*.cpp' 'benchmarks/*.cpp' ':!tests/layering' \
             | xargs clang-tidy -p build/debug --quiet
 
       - name: clazy
