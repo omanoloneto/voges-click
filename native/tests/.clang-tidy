@@ -1,0 +1,11 @@
+# Os testes seguem as convenções do Qt Test, que estas verificações não conhecem.
+InheritParentConfig: true
+Checks: >
+  -readability-convert-member-functions-to-static,
+  -misc-use-internal-linkage,
+  -readability-function-cognitive-complexity,
+  -readability-identifier-naming
+# readability-convert-member-functions-to-static: slot de teste não pode ser estático.
+# misc-use-internal-linkage: classe com Q_OBJECT em namespace anônimo não passa pelo moc.
+# readability-function-cognitive-complexity: QCOMPARE e QTRY_COMPARE expandem em laços e desvios.
+# readability-identifier-naming: o Qt Test exige o sufixo _data nos slots de dados.

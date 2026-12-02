@@ -1,0 +1,32 @@
+# Um executável do Qt Test por arquivo; sem tela, pela plataforma offscreen.
+function(click_add_test name)
+    cmake_parse_arguments(ARG "" "" "SOURCES;LIBRARIES" ${ARGN})
+    qt_add_executable(${name} ${ARG_SOURCES})
+    target_link_libraries(${name} PRIVATE ${ARG_LIBRARIES} Qt6::Test)
+    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    click_enable_warnings(${name})
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endfunction()
+
+click_add_test(tst_picture_limits
+    SOURCES domain/tst_picture_limits.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_interface_language
+    SOURCES application/tst_interface_language.cpp
+    LIBRARIES click_application)
+
+click_add_test(tst_language_choice
+    SOURCES application/tst_language_choice.cpp application/fake_language_store.h
+    LIBRARIES click_application)
+
+click_add_test(tst_settings_language_store
+    SOURCES infrastructure/tst_settings_language_store.cpp
+    LIBRARIES click_infrastructure)
+
+click_add_test(tst_main_window
+    SOURCES ui/tst_main_window.cpp application/fake_language_store.h
+    LIBRARIES click_ui)
+
+add_subdirectory(layering)

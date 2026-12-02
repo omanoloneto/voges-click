@@ -1,0 +1,50 @@
+# Cada verificação desligada tem o motivo ao lado.
+Checks: >
+  bugprone-*,
+  cert-*,
+  cppcoreguidelines-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  -modernize-use-trailing-return-type,
+  -readability-identifier-length,
+  -readability-magic-numbers,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-special-member-functions,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -misc-non-private-member-variables-in-classes,
+  -misc-include-cleaner,
+  -misc-const-correctness,
+  -bugprone-easily-swappable-parameters,
+  -readability-redundant-access-specifiers,
+  -portability-avoid-pragma-once,
+  -cppcoreguidelines-avoid-const-or-ref-data-members
+# modernize-use-trailing-return-type: estilo, não defeito; o Qt não usa.
+# readability-identifier-length: x, y, r, g, b e a são os nomes certos em conta de pixel.
+# *-magic-numbers: matemática de cor é feita de constantes (255, 0.299); nomeá-las piora a leitura.
+# cppcoreguidelines-owning-memory: QObject com pai é dono por contrato do Qt, sem gsl::owner.
+# *-special-member-functions: interfaces só com destrutor virtual não precisam da regra dos cinco.
+# *-non-private-member-variables-in-classes: structs de valor têm membros públicos por regra do projeto.
+# misc-include-cleaner: não entende os cabeçalhos-guarda-chuva do Qt (<QString> etc.).
+# misc-const-correctness: lento e com falsos positivos em tipos do Qt; -Werror e a revisão cobrem.
+# bugprone-easily-swappable-parameters: (x, y, largura, altura) é a assinatura natural aqui.
+# readability-redundant-access-specifiers: conflita com Q_SIGNALS/Q_SLOTS depois de public.
+# portability-avoid-pragma-once: a regra do projeto é #pragma once; os três compiladores aceitam.
+# cppcoreguidelines-avoid-const-or-ref-data-members: dependência obrigatória entra por referência
+#   (regra do projeto); essas classes não são copiadas nem atribuídas.
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/native/(src|tests)/.*'
+CheckOptions:
+  - { key: readability-identifier-naming.ClassCase, value: CamelCase }
+  - { key: readability-identifier-naming.StructCase, value: CamelCase }
+  - { key: readability-identifier-naming.EnumCase, value: CamelCase }
+  - { key: readability-identifier-naming.EnumConstantCase, value: CamelCase }
+  - { key: readability-identifier-naming.FunctionCase, value: camelBack }
+  - { key: readability-identifier-naming.VariableCase, value: camelBack }
+  - { key: readability-identifier-naming.ParameterCase, value: camelBack }
+  - { key: readability-identifier-naming.PrivateMemberPrefix, value: m_ }
+  - { key: readability-identifier-naming.NamespaceCase, value: lower_case }
+  - { key: readability-function-cognitive-complexity.Threshold, value: '25' }

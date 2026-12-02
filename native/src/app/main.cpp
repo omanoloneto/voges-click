@@ -1,0 +1,56 @@
+#include "app/version.h"
+#include "application/language_choice.h"
+#include "infrastructure/settings_language_store.h"
+#include "ui/interface_translator.h"
+#include "ui/main_window.h"
+
+#include <QApplication>
+#include <QLocale>
+#include <QSettings>
+
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace Qt::StringLiterals;
+
+namespace {
+
+int run(int argc, char **argv)
+{
+    const QApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(u"omanoloneto"_s);
+    QCoreApplication::setOrganizationDomain(u"omanoloneto.com"_s);
+    QCoreApplication::setApplicationName(u"Voges Click"_s);
+    QCoreApplication::setApplicationVersion(QString::fromUtf8(
+        click::app::version.data(), static_cast<qsizetype>(click::app::version.size())));
+
+    std::vector<std::string> systemLocales;
+    for (const QString &locale : QLocale::system().uiLanguages()) {
+        systemLocales.push_back(locale.toStdString());
+    }
+
+    QSettings settings;
+    click::infrastructure::SettingsLanguageStore languageStore(settings);
+    click::application::LanguageChoice languages(languageStore, std::move(systemLocales));
+    click::ui::InterfaceTranslator translator;
+    click::ui::MainWindow window(languages, translator);
+    window.show();
+    return QApplication::exec();
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    try {
+        return run(argc, argv);
+    } catch (const std::exception &failure) {
+        // sem janela para avisar: falta de memória ao abrir é o único caso esperado aqui
+        static_cast<void>(std::fputs(failure.what(), stderr));
+        return EXIT_FAILURE;
+    }
+}
