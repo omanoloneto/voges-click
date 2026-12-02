@@ -33,12 +33,20 @@ click_add_test(tst_tiled_image
     SOURCES domain/tst_tiled_image.cpp
     LIBRARIES click_domain)
 
+click_add_test(tst_document
+    SOURCES domain/tst_document.cpp
+    LIBRARIES click_domain)
+
 click_add_test(tst_interface_language
     SOURCES application/tst_interface_language.cpp
     LIBRARIES click_application)
 
 click_add_test(tst_language_choice
     SOURCES application/tst_language_choice.cpp application/fake_language_store.h
+    LIBRARIES click_application)
+
+click_add_test(tst_picture_history
+    SOURCES application/tst_picture_history.cpp
     LIBRARIES click_application)
 
 click_add_test(tst_settings_language_store

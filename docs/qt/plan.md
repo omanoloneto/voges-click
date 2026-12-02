@@ -81,7 +81,7 @@ Done on 2026-12-01, in [#12](https://github.com/omanoloneto/voges-click/pull/12)
 ### M1: the engine
 
 - Tiles, tiled image, layer, document, the 17 blend modes, opacity, the compositor for a dirty region, flood fill, color matrices, opaque bounds, free transform math.
-- Undo and redo as commands that keep only the tiles they changed, with the memory budget of 1.2.
+- Undo and redo as whole pictures kept one per step, as in 1.2: the steps share the tiles they did not change, so a step costs only the tiles the current picture no longer shows. The same memory budget as 1.2.
 - Each Dart test of these parts (`tiled_image_test`, `history_test`, `color_matrix_test`, `flood_fill_test`, `opaque_bounds_test`, `free_transform_test`) ported first, then the code that passes it. Reference images for each blend mode, compared with a tolerance of one step per channel.
 - A headless benchmark: composite the 8192 × 8192, 24-layer picture of `benchmark/large_picture.dart` and repaint a 400 px brush dab.
 

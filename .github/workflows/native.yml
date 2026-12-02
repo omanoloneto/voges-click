@@ -32,6 +32,8 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    # download de ferramenta que trava não pode segurar a fila por horas
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -83,6 +85,8 @@ jobs:
   sanitizers:
     name: Sanitizers
     runs-on: ubuntu-24.04
+    # download de ferramenta que trava não pode segurar a fila por horas
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Build tools
@@ -106,6 +110,8 @@ jobs:
   checks:
     name: Format, clang-tidy, clazy and translations
     runs-on: ubuntu-24.04
+    # download de ferramenta que trava não pode segurar a fila por horas
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Tools
