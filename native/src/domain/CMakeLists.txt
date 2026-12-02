@@ -11,6 +11,8 @@ add_library(click_domain STATIC
     pixel_rect.h
     rgba_image.cpp
     rgba_image.h
+    tiled_image.cpp
+    tiled_image.h
 )
 target_include_directories(click_domain PUBLIC ..)
 target_compile_features(click_domain PUBLIC cxx_std_23)

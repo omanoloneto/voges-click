@@ -1,0 +1,84 @@
+#pragma once
+
+#include "domain/color.h"
+#include "domain/pixel_rect.h"
+#include "domain/rgba_image.h"
+
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace click::domain {
+
+// Um quadrado de tileSize × tileSize dos pixels de uma camada. Nunca muda depois de criado.
+using Tile = RgbaImage;
+
+// Os pixels de uma camada cortados em tiles: uma edição refaz só os tiles que
+// toca e divide os outros com os passos anteriores do histórico. Tile que
+// falta é transparente. Nunca muda no lugar: toda edição devolve outra imagem.
+class TiledImage {
+public:
+    // Diz se o remendo difere do que havia dentro de area (em pixels da imagem).
+    using Changes = std::function<bool(const PixelRect &area)>;
+
+    // Nada pintado ainda: não ocupa memória, seja qual for o tamanho.
+    [[nodiscard]] static TiledImage transparent(int width, int height);
+
+    // Uma cor só. Tiles iguais são um único tile.
+    [[nodiscard]] static TiledImage filled(int width, int height, Rgba color);
+
+    [[nodiscard]] static TiledImage fromImage(const RgbaImage &image);
+
+    [[nodiscard]] int width() const noexcept { return m_width; }
+    [[nodiscard]] int height() const noexcept { return m_height; }
+
+    // Os tiles que existem, linha a linha; o mesmo tile pode aparecer mais de uma vez.
+    [[nodiscard]] std::vector<const Tile *> tiles() const;
+
+    // A imagem com patch em (x, y) no lugar do que havia ali; o que sobra para
+    // fora é ignorado. Com changes, os tiles que ele diz não mudarem ficam como estão.
+    [[nodiscard]] TiledImage patched(
+        const RgbaImage &patch, int x, int y, const Changes &changes = {}) const;
+
+    // A imagem que ocupa bounds desta, medido nos pixels desta: corta ou abre
+    // espaço transparente. Os tiles que continuam inteiros são os mesmos.
+    [[nodiscard]] TiledImage resized(const PixelRect &bounds) const;
+
+    // (x, y) precisa estar dentro da imagem.
+    [[nodiscard]] Rgba pixel(int x, int y) const;
+
+    // Cópia de area numa peça só; area precisa caber na imagem.
+    [[nodiscard]] RgbaImage region(const PixelRect &area) const;
+    [[nodiscard]] RgbaImage toImage() const;
+
+    // A menor caixa com todo pixel que não é totalmente transparente.
+    [[nodiscard]] std::optional<PixelRect> opaqueBounds() const;
+
+private:
+    using SharedTile = std::shared_ptr<const Tile>;
+
+    TiledImage(int width, int height, int startX, int startY);
+
+    [[nodiscard]] int rows() const noexcept;
+    [[nodiscard]] PixelRect bounds() const noexcept;
+    [[nodiscard]] std::size_t cellIndex(int column, int row) const noexcept;
+    [[nodiscard]] const SharedTile &tileAt(int column, int row) const noexcept;
+    // Onde o tile da célula começa na imagem; pode ficar à esquerda ou acima dela.
+    [[nodiscard]] int tileLeft(int column) const noexcept;
+    [[nodiscard]] int tileTop(int row) const noexcept;
+    // A parte da imagem que a célula guarda.
+    [[nodiscard]] PixelRect areaAt(int column, int row) const noexcept;
+
+    int m_width;
+    int m_height;
+    // Onde começa o primeiro tile, zero ou menos: os tiles ficam onde estão na
+    // camada quando a imagem cresce para a esquerda ou para cima.
+    int m_startX;
+    int m_startY;
+    int m_columns;
+    std::vector<SharedTile> m_tiles;
+};
+
+} // namespace click::domain

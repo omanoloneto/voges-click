@@ -29,6 +29,10 @@ click_add_test(tst_flood_fill
     SOURCES domain/tst_flood_fill.cpp
     LIBRARIES click_domain)
 
+click_add_test(tst_tiled_image
+    SOURCES domain/tst_tiled_image.cpp
+    LIBRARIES click_domain)
+
 click_add_test(tst_interface_language
     SOURCES application/tst_interface_language.cpp
     LIBRARIES click_application)
