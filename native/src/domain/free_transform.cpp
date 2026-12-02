@@ -25,8 +25,8 @@ constexpr double middle = 0.5;
 
 Point placeOf(TransformHandle handle) noexcept
 {
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index): a tabela tem uma linha por
-    // valor do enum
+    // a tabela tem uma linha por valor do enum
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
     return handlePlaces[std::to_underlying(handle)];
 }
 
