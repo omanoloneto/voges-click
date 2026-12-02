@@ -72,10 +72,10 @@ jobs:
 
       - name: Benchmark
         if: runner.os != 'Windows'
-        run: ./build/release/benchmarks/bench_large_picture
+        run: cmake --build --preset release --target benchmark
 
       # o Ninja precisa do ambiente do MSVC, que só o vcvars monta
-      - name: Build and test (Windows)
+      - name: Build, test and benchmark (Windows)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
@@ -85,11 +85,7 @@ jobs:
           cmake --preset release || exit /b 1
           cmake --build --preset release || exit /b 1
           ctest --preset release || exit /b 1
-
-      - name: Benchmark (Windows)
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: build\release\benchmarks\bench_large_picture.exe
+          cmake --build --preset release --target benchmark || exit /b 1
 
   sanitizers:
     name: Sanitizers

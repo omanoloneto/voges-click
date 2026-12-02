@@ -33,8 +33,8 @@ On macOS, `clang-tidy` from Homebrew needs the SDK: add `--extra-arg=-isysroot -
 
 ```sh
 cmake --preset release && cmake --build --preset release
-./build/release/benchmarks/bench_large_picture          # 8192 × 8192, 24 layers
-./build/release/benchmarks/bench_large_picture 2048     # a smaller picture
+cmake --build --preset release --target benchmark       # 8192 × 8192, 24 layers
+./build/release/benchmarks/bench_large_picture 2048     # a smaller picture (on Windows the program is in build\release)
 ```
 
 Always the `release` preset: the other two measure the checks, not the engine. When a number changes, [benchmarks.md](../docs/qt/benchmarks.md) changes in the same pull request.
