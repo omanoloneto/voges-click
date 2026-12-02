@@ -23,7 +23,7 @@ Each decision says what was chosen and why. Changing one means editing this sect
 | D2 | **Same repository, in `native/`**, next to the Flutter app until 2.0 | The tests, the benchmark, the release workflow and the history stay in one place, and the Dart tests can be read as the specification while porting. At the switch, the Flutter folders are deleted and `native/` stays where it is. |
 | D3 | **Qt ships inside the package on all three systems**, including the Linux `.deb` | One Qt version everywhere, no distribution matrix. Debian 12 and Ubuntu 24.04 carry Qt 6.4, too old for D5. This is what the `.deb` already does with the Flutter engine. |
 | D4 | **The canvas draws on the GPU through `QRhiWidget`** (Qt 6.7+), behind one adapter class | Metal on macOS, Direct3D on Windows, OpenGL or Vulkan on Linux, from one code path. `QRhi` has a weaker compatibility promise than the rest of Qt, so only the canvas adapter may include it. |
-| D5 | **Layers are stored as tiles of 256 × 256 straight RGBA, 8 bits per channel**; compositing produces premultiplied tiles for display | Straight alpha loses nothing when a pixel is erased to nearly transparent and painted back, and matches PSD. Premultiplied is what the GPU blends. The pixel type is one alias, so 16 and 32 bits (roadmap phase 5) change one place. |
+| D5 | **Layers are stored as tiles of 256 × 256 straight RGBA, 8 bits per channel**; the compositor also gives straight RGBA, and the canvas adapter premultiplies what goes to the display | Straight alpha loses nothing when a pixel is erased to nearly transparent and painted back, and matches PSD. Premultiplied is what the GPU blends. The pixel type is one alias, so 16 and 32 bits (roadmap phase 5) change one place. Changed on 2026-12-02: the compositor was going to give premultiplied tiles, but flattening, merging down and saving need straight pixels, and a see-through layer alone must come out with its exact color. |
 | D6 | **The updater stays the shared Voges Updater app**, launched as a separate program on all three systems | The whole suite updates from one place, with the Ed25519-signed `SHA256SUMS.txt` it already checks. Click itself only reads the latest version number. On macOS this is already how it works; on Windows and Linux the updater has to be built as its own program in `voges-word`. |
 | D7 | **Qt Linguist for the interface languages** (English, Portuguese, Spanish), with the system language by default and the choice in the File menu, as now | The standard Qt path: `lupdate` finds the strings, `.ts` files are reviewed like code. |
 | D8 | **Qt Test for every test**; the domain and application tests compile without linking Qt into the code under test | One framework, the one the Qt community uses, and the layering stays honest (see the rules). |
@@ -87,6 +87,12 @@ Done on 2026-12-01, in [#12](https://github.com/omanoloneto/voges-click/pull/12)
 
 **Exit:** ported tests pass; the benchmark runs in CI and its numbers are written in `docs/qt/benchmarks.md`.
 
+Done on 2026-12-02, in [#13](https://github.com/omanoloneto/voges-click/pull/13) to [#18](https://github.com/omanoloneto/voges-click/pull/18). The numbers are in [benchmarks.md](benchmarks.md). Three things turned out different from what was written:
+
+- The reference images of the blend modes come from the engine of 1.2 itself. Sixteen modes match it within one step per channel; Normal is within two, because Skia does that one in 8 bits and is itself up to two steps from the exact value, which 2.0 keeps.
+- Two tests of `tiled_image_test` were not ported: they are about settling a tile on the graphics card, which the domain does not have.
+- ThreadSanitizer on the compositor and history tests waits for the first thread: the domain and the application have none, and the thread pool comes with the canvas in M3.
+
 ### M2: files
 
 - PSD reader and writer (layers, opacity, blend modes, visibility, names), ported from `psd_reader.dart` and `psd_writer.dart` with `psd_test` first.
@@ -108,6 +114,8 @@ Done on 2026-12-01, in [#12](https://github.com/omanoloneto/voges-click/pull/12)
 ### M4: the editor
 
 Everything in the parity checklist below, with the layout of 1.2.1 rebuilt from Qt parts: tools in a toolbar on the left, the options bar on top, color and layers as dock widgets on the right, pictures as tabs.
+
+In 1.x Skia draws the brush, the pencil, the eraser, the shapes, the gradient and the text, and resamples the pixels of a free transform or a resize. None of that comes with the port, so each one is written here: the drawing and the resampling as pixel kernels in the domain, each with reference images from 1.2 as the blend modes have; the text through a port that infrastructure implements with `QPainter`, because shaping and rasterizing fonts is not something to write by hand.
 
 **Exit:** every line of the checklist is ticked, each one with a test (unit for the rule, `QTest` for the interaction); the README's shortcut table works key for key.
 
@@ -151,6 +159,7 @@ From the "What it does" list of the README for 1.2.1. A line is ticked when it w
 | --- | --- |
 | The GPU canvas is slower than Flutter's on weak machines | M3 measures it on a Celita Chromebook before the editor is built, and can stop the rewrite |
 | A malicious `.psd` crashes the app or worse | Bounds-checked reader, limits on sizes, fuzzing in CI (rules: [security](engineering-rules.md#security)) |
+| 1.x leaned on Skia for more than blending (found in M1): brush, shapes, gradient, text and resampling have no Dart code to port | Written as domain kernels in M4, checked against reference images from 1.2; text comes from `QPainter` behind a port. M3 already needs the brush and the eraser, so their cost is known before the editor is built |
 | The rewrite drags on while 1.x needs fixes | 1.x stays buildable on `main` until M6; fixes go there with a test, and the same test is ported |
 | Bundled Qt makes the Celita package too big for its apt repository | Measured in M5; the Celita side already has a size budget to check against |
 | `QRhi` changes between Qt releases | Only the canvas adapter includes it, and Qt is pinned per release |

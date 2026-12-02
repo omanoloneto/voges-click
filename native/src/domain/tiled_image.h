@@ -23,6 +23,11 @@ public:
     // Diz se o remendo difere do que havia dentro de area (em pixels da imagem).
     using Changes = std::function<bool(const PixelRect &area)>;
 
+    // Recebe um tile, a parte de uma área pedida que ele guarda (em pixels da
+    // imagem) e onde o canto de cima à esquerda dele fica na imagem.
+    using TileVisitor =
+        std::function<void(const Tile &tile, const PixelRect &part, int tileLeft, int tileTop)>;
+
     // Nada pintado ainda: não ocupa memória, seja qual for o tamanho.
     [[nodiscard]] static TiledImage transparent(int width, int height);
 
@@ -45,6 +50,9 @@ public:
     // A imagem que ocupa bounds desta, medido nos pixels desta: corta ou abre
     // espaço transparente. Os tiles que continuam inteiros são os mesmos.
     [[nodiscard]] TiledImage resized(const PixelRect &bounds) const;
+
+    // Passa por cada tile que existe e toca area, sem copiar nada; area precisa caber na imagem.
+    void visitTiles(const PixelRect &area, const TileVisitor &visit) const;
 
     // (x, y) precisa estar dentro da imagem.
     [[nodiscard]] Rgba pixel(int x, int y) const;
