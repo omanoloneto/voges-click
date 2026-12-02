@@ -1,0 +1,74 @@
+# Um executável do Qt Test por arquivo; sem tela, pela plataforma offscreen.
+function(click_add_test name)
+    cmake_parse_arguments(ARG "" "" "SOURCES;LIBRARIES" ${ARGN})
+    qt_add_executable(${name} ${ARG_SOURCES})
+    target_link_libraries(${name} PRIVATE ${ARG_LIBRARIES} Qt6::Test)
+    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(${name}
+        PRIVATE CLICK_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+    click_enable_warnings(${name})
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endfunction()
+
+click_add_test(tst_picture_limits
+    SOURCES domain/tst_picture_limits.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_rgba_image
+    SOURCES domain/tst_rgba_image.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_opaque_bounds
+    SOURCES domain/tst_opaque_bounds.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_color_matrix
+    SOURCES domain/tst_color_matrix.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_flood_fill
+    SOURCES domain/tst_flood_fill.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_tiled_image
+    SOURCES domain/tst_tiled_image.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_document
+    SOURCES domain/tst_document.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_blending
+    SOURCES domain/tst_blending.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_compositor
+    SOURCES domain/tst_compositor.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_free_transform
+    SOURCES domain/tst_free_transform.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_interface_language
+    SOURCES application/tst_interface_language.cpp
+    LIBRARIES click_application)
+
+click_add_test(tst_language_choice
+    SOURCES application/tst_language_choice.cpp application/fake_language_store.h
+    LIBRARIES click_application)
+
+click_add_test(tst_picture_history
+    SOURCES application/tst_picture_history.cpp
+    LIBRARIES click_application)
+
+click_add_test(tst_settings_language_store
+    SOURCES infrastructure/tst_settings_language_store.cpp
+    LIBRARIES click_infrastructure)
+
+click_add_test(tst_main_window
+    SOURCES ui/tst_main_window.cpp application/fake_language_store.h
+    LIBRARIES click_ui)
+
+add_subdirectory(layering)

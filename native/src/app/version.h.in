@@ -1,0 +1,9 @@
+#pragma once
+
+#include <string_view>
+
+namespace click::app {
+
+constexpr std::string_view version = "@PROJECT_VERSION@";
+
+} // namespace click::app
