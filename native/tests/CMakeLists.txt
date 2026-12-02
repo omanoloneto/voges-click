@@ -13,6 +13,22 @@ click_add_test(tst_picture_limits
     SOURCES domain/tst_picture_limits.cpp
     LIBRARIES click_domain)
 
+click_add_test(tst_rgba_image
+    SOURCES domain/tst_rgba_image.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_opaque_bounds
+    SOURCES domain/tst_opaque_bounds.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_color_matrix
+    SOURCES domain/tst_color_matrix.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_flood_fill
+    SOURCES domain/tst_flood_fill.cpp
+    LIBRARIES click_domain)
+
 click_add_test(tst_interface_language
     SOURCES application/tst_interface_language.cpp
     LIBRARIES click_application)
