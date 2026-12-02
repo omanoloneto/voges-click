@@ -38,5 +38,5 @@ On macOS, `clang-tidy` from Homebrew needs the SDK: add `--extra-arg=-isysroot -
 | `src/infrastructure` | `click_infrastructure` | The ports' implementations, on Qt Core, Gui and Network. |
 | `src/ui` | `click_ui` | Windows, menus, panels, on Qt Widgets. |
 | `src/app` | `voges-click` | `main.cpp`, which wires the rest. |
-| `tests` | | One Qt Test program per file; `tests/layering` proves the first two libraries cannot include Qt. |
+| `tests` | | One Qt Test program per file; `tests/layering` proves the first two libraries cannot include Qt; `tests/fixtures` holds the files the tests read, each with its origin in the README there. |
 | `translations` | | The `.ts` files of Portuguese and Spanish. |

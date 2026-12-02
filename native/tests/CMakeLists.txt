@@ -4,6 +4,8 @@ function(click_add_test name)
     qt_add_executable(${name} ${ARG_SOURCES})
     target_link_libraries(${name} PRIVATE ${ARG_LIBRARIES} Qt6::Test)
     target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(${name}
+        PRIVATE CLICK_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
     click_enable_warnings(${name})
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -35,6 +37,14 @@ click_add_test(tst_tiled_image
 
 click_add_test(tst_document
     SOURCES domain/tst_document.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_blending
+    SOURCES domain/tst_blending.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_compositor
+    SOURCES domain/tst_compositor.cpp
     LIBRARIES click_domain)
 
 click_add_test(tst_interface_language

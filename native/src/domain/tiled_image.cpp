@@ -198,10 +198,9 @@ Rgba TiledImage::pixel(int x, int y) const
     return tile == nullptr ? Rgba {} : tile->pixel(x - tileLeft(column), y - tileTop(row));
 }
 
-RgbaImage TiledImage::region(const PixelRect &area) const
+void TiledImage::visitTiles(const PixelRect &area, const TileVisitor &visit) const
 {
     assert(!area.isEmpty() && bounds().contains(area));
-    RgbaImage image(area.width(), area.height());
     const int firstColumn = (area.left - m_startX) / tileSize;
     const int lastColumn = (area.right - 1 - m_startX) / tileSize;
     const int firstRow = (area.top - m_startY) / tileSize;
@@ -209,13 +208,20 @@ RgbaImage TiledImage::region(const PixelRect &area) const
     for (int row = firstRow; row <= lastRow; ++row) {
         for (int column = firstColumn; column <= lastColumn; ++column) {
             const SharedTile &tile = tileAt(column, row);
-            if (tile == nullptr) {
-                continue;
+            if (tile != nullptr) {
+                visit(*tile, areaAt(column, row).intersected(area), tileLeft(column), tileTop(row));
             }
-            copyArea(*tile, tileLeft(column), tileTop(row), image, area.left, area.top,
-                areaAt(column, row).intersected(area));
         }
     }
+}
+
+RgbaImage TiledImage::region(const PixelRect &area) const
+{
+    RgbaImage image(area.width(), area.height());
+    visitTiles(
+        area, [&image, &area](const Tile &tile, const PixelRect &part, int tileLeft, int tileTop) {
+            copyArea(tile, tileLeft, tileTop, image, area.left, area.top, part);
+        });
     return image;
 }
 
