@@ -1,9 +1,20 @@
 add_library(click_domain STATIC
+    blend_mode.h
+    blending.cpp
+    blending.h
     color.h
     color_matrix.cpp
     color_matrix.h
+    compositor.cpp
+    compositor.h
     flood_fill.cpp
     flood_fill.h
+    document.cpp
+    document.h
+    free_transform.cpp
+    free_transform.h
+    geometry.h
+    layer.h
     numeric.h
     opaque_bounds.cpp
     opaque_bounds.h
