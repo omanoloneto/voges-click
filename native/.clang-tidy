@@ -21,7 +21,10 @@ Checks: >
   -bugprone-easily-swappable-parameters,
   -readability-redundant-access-specifiers,
   -portability-avoid-pragma-once,
-  -cppcoreguidelines-avoid-const-or-ref-data-members
+  -cppcoreguidelines-avoid-const-or-ref-data-members,
+  -readability-math-missing-parentheses,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -readability-trailing-comma
 # modernize-use-trailing-return-type: estilo, não defeito; o Qt não usa.
 # readability-identifier-length: x, y, r, g, b e a são os nomes certos em conta de pixel.
 # *-magic-numbers: matemática de cor é feita de constantes (255, 0.299); nomeá-las piora a leitura.
@@ -35,6 +38,11 @@ Checks: >
 # portability-avoid-pragma-once: a regra do projeto é #pragma once; os três compiladores aceitam.
 # cppcoreguidelines-avoid-const-or-ref-data-members: dependência obrigatória entra por referência
 #   (regra do projeto); essas classes não são copiadas nem atribuídas.
+# readability-math-missing-parentheses: a + b * c é a precedência que todo mundo conhece;
+#   parênteses a mais escondem a conta de pixel.
+# cppcoreguidelines-pro-bounds-avoid-unchecked-container-access: at() em laço de pixel custa caro;
+#   os limites são conferidos na entrada (assert) e o AddressSanitizer da CI pega o que escapar.
+# readability-trailing-comma: quem quebra as listas é o clang-format; a vírgula final briga com ele.
 WarningsAsErrors: '*'
 HeaderFilterRegex: '.*/native/(src|tests)/.*'
 CheckOptions:

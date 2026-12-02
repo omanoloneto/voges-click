@@ -11,6 +11,8 @@ constexpr int maxPictureSide = 30'000;
 
 constexpr int bytesPerPixel = 4;
 
+constexpr std::int64_t tileBytes = std::int64_t {tileSize} * tileSize * bytesPerPixel;
+
 // Conta em 64 bits: 30 000 × 30 000 × 4 não cabe em int.
 [[nodiscard]] constexpr std::int64_t pictureBytes(int width, int height) noexcept
 {
