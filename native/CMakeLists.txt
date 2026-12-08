@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(VogesClick VERSION 2.0.0 LANGUAGES CXX)
+project(VogesClick VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,6 +22,7 @@ add_compile_definitions(
 
 include(cmake/CompilerWarnings.cmake)
 
+add_subdirectory(third_party/zlib)
 add_subdirectory(src/domain)
 add_subdirectory(src/application)
 add_subdirectory(src/infrastructure)

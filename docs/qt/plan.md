@@ -28,6 +28,7 @@ Each decision says what was chosen and why. Changing one means editing this sect
 | D7 | **Qt Linguist for the interface languages** (English, Portuguese, Spanish), with the system language by default and the choice in the File menu, as now | The standard Qt path: `lupdate` finds the strings, `.ts` files are reviewed like code. |
 | D8 | **Qt Test for every test**; the domain and application tests compile without linking Qt into the code under test | One framework, the one the Qt community uses, and the layering stays honest (see the rules). |
 | D9 | **Version 2.0.0**, released with the same names and identities as 1.x (below) | People on 1.2 get 2.0 through the updater they already have. |
+| D10 | **zlib 1.3.1, vendored in `native/third_party/zlib`**, only the part that decompresses (added on 2026-12-08) | PSD files keep channels as ZIP, mostly at 16 bits. Qt does not export its copy of zlib on every system, and the system zlib does not exist on Windows. Decompressing straight into a buffer of the layer's size is also what keeps a malicious file from unpacking into gigabytes. |
 
 ## What must not change
 

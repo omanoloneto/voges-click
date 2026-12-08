@@ -5,6 +5,7 @@ add_library(click_application STATIC
     language_choice.h
     language_store.h
     picture_history.cpp
+    picture_file.h
     picture_history.h
 )
 target_include_directories(click_application PUBLIC ..)

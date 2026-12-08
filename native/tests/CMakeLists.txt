@@ -67,6 +67,10 @@ click_add_test(tst_settings_language_store
     SOURCES infrastructure/tst_settings_language_store.cpp
     LIBRARIES click_infrastructure)
 
+click_add_test(tst_psd
+    SOURCES infrastructure/tst_psd.cpp
+    LIBRARIES click_infrastructure)
+
 click_add_test(tst_main_window
     SOURCES ui/tst_main_window.cpp application/fake_language_store.h
     LIBRARIES click_ui)
