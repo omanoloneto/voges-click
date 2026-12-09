@@ -18,6 +18,8 @@ add_library(click_domain STATIC
     numeric.h
     opaque_bounds.cpp
     opaque_bounds.h
+    pen_stroke.cpp
+    pen_stroke.h
     picture_limits.h
     pixel_rect.h
     rgba_image.cpp
