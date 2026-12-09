@@ -133,7 +133,7 @@ struct CanvasView::Gpu {
     void createTiles(int width, int height, QRhiResourceUpdateBatch *updates)
     {
         tiles.clear();
-        std::vector<float> data;
+        std::vector<float> corners;
         for (int top = 0; top < height; top += tileSize) {
             for (int left = 0; left < width; left += tileSize) {
                 Tile tile;
@@ -151,15 +151,15 @@ struct CanvasView::Gpu {
                 const auto t = static_cast<float>(tile.area.top);
                 const auto r = static_cast<float>(tile.area.right);
                 const auto b = static_cast<float>(tile.area.bottom);
-                data.insert(data.end(),
+                corners.insert(corners.end(),
                     {l, t, 0, 0, r, t, 1, 0, l, b, 0, 1, l, b, 0, 1, r, t, 1, 0, r, b, 1, 1});
                 tiles.push_back(std::move(tile));
             }
         }
         vertices.reset(rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer,
-            static_cast<quint32>(data.size() * sizeof(float))));
+            static_cast<quint32>(corners.size() * sizeof(float))));
         vertices->create();
-        updates->uploadStaticBuffer(vertices.get(), data.data());
+        updates->uploadStaticBuffer(vertices.get(), corners.corners());
     }
 
     QRhiShaderResourceBindings *bindingsFor(QRhiTexture *texture, QRhiSampler *sampler) const
