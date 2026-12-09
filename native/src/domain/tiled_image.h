@@ -61,6 +61,11 @@ public:
     [[nodiscard]] RgbaImage region(const PixelRect &area) const;
     [[nodiscard]] RgbaImage toImage() const;
 
+    // Onde esta imagem pode diferir de earlier, em pixels desta: os tiles que
+    // não são os mesmos objetos. Vazio quando as duas guardam os mesmos tiles.
+    // De tamanho ou grade diferente, a imagem toda.
+    [[nodiscard]] std::optional<PixelRect> changedSince(const TiledImage &earlier) const;
+
     // A menor caixa com todo pixel que não é totalmente transparente.
     [[nodiscard]] std::optional<PixelRect> opaqueBounds() const;
 

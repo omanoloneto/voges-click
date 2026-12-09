@@ -4,6 +4,8 @@ add_library(click_application STATIC
     language_choice.cpp
     language_choice.h
     language_store.h
+    paint_stroke.cpp
+    paint_stroke.h
     picture_history.cpp
     picture_file.h
     picture_history.h
