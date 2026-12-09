@@ -230,6 +230,25 @@ RgbaImage TiledImage::toImage() const
     return region(bounds());
 }
 
+std::optional<PixelRect> TiledImage::changedSince(const TiledImage &earlier) const
+{
+    if (m_width != earlier.m_width || m_height != earlier.m_height || m_startX != earlier.m_startX
+        || m_startY != earlier.m_startY) {
+        return bounds();
+    }
+    std::optional<PixelRect> changed;
+    for (int row = 0; row < rows(); ++row) {
+        for (int column = 0; column < m_columns; ++column) {
+            if (tileAt(column, row) == earlier.tileAt(column, row)) {
+                continue;
+            }
+            const PixelRect area = areaAt(column, row);
+            changed = changed.has_value() ? changed->united(area) : area;
+        }
+    }
+    return changed;
+}
+
 std::optional<PixelRect> TiledImage::opaqueBounds() const
 {
     std::optional<PixelRect> box;
