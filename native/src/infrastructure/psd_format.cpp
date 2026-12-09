@@ -40,7 +40,9 @@ std::string_view psdBlendKey(domain::BlendMode mode) noexcept
 
 domain::BlendMode blendModeOfPsdKey(std::string_view key) noexcept
 {
-    const auto *const found = std::ranges::find(keys, key);
+    // no MSVC o iterador de std::array não é ponteiro
+    // NOLINTNEXTLINE(readability-qualified-auto)
+    const auto found = std::ranges::find(keys, key);
     if (found == keys.end()) {
         return domain::BlendMode::Normal;
     }
