@@ -1,13 +1,26 @@
 #include "ui/main_window.h"
 
 #include "application/language_choice.h"
+#include "application/save_format.h"
+#include "ui/canvas_view.h"
 #include "ui/interface_translator.h"
+#include "ui/picture_editor.h"
 
 #include <QAction>
 #include <QActionGroup>
 #include <QEvent>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
+#include <QStatusBar>
+#include <QtConcurrent/QtConcurrentRun>
+
+#include <cmath>
+#include <exception>
+#include <new>
 
 using namespace Qt::StringLiterals;
 
@@ -29,19 +42,66 @@ QString nameOf(application::InterfaceLanguage language)
     return {};
 }
 
+// A figura de quando o app abre sem arquivo: uma folha branca de tela cheia.
+domain::Document blankPicture(const QString &name)
+{
+    constexpr int width = 1920;
+    constexpr int height = 1080;
+    return {width, height,
+        {{.id = 1,
+            .name = name.toStdString(),
+            .pixels = domain::TiledImage::filled(
+                width, height, {.r = 255, .g = 255, .b = 255, .a = 255})}}};
+}
+
+// Abrir numa thread de trabalho: o que escapar dela derrubaria o app.
+std::expected<application::ReadPicture, application::ReadFailure> readSafely(
+    const application::PictureReader &reader, const std::filesystem::path &file)
+{
+    // o único caso esperado é faltar memória para uma figura grande
+    try {
+        return reader.readFile(file);
+    } catch (const std::bad_alloc &) {
+        return std::unexpected(application::ReadFailure::TooLarge);
+    } catch (const std::exception &) {
+        return std::unexpected(application::ReadFailure::NotAPicture);
+    }
+}
+
+QAction *menuAction(QMenu *menu, const QString &name, const QList<QKeySequence> &keys)
+{
+    QAction *action = menu->addAction(QString());
+    action->setObjectName(name);
+    action->setShortcuts(keys);
+    return action;
+}
+
 } // namespace
 
-MainWindow::MainWindow(
-    application::LanguageChoice &languages, InterfaceTranslator &translator, QWidget *parent)
+MainWindow::MainWindow(application::LanguageChoice &languages, InterfaceTranslator &translator,
+    const application::PictureReader &reader, QWidget *parent)
     : QMainWindow(parent)
     , m_languages(languages)
     , m_translator(translator)
+    , m_reader(reader)
+    , m_canvas(new CanvasView(this))
+    , m_status(new QLabel(this))
 {
     setObjectName(u"mainWindow"_s);
     resize(1280, 860);
-    buildMenus();
+    // o nome da camada da folha em branco já sai no idioma escolhido
     m_translator.apply(m_languages.current());
+    setCentralWidget(m_canvas);
+    m_editor = new PictureEditor(*m_canvas, blankPicture(tr("Background")), this);
+    statusBar()->addPermanentWidget(m_status);
+    buildMenus();
+    buildEditMenus();
+    connect(m_editor, &PictureEditor::historyChanged, this, &MainWindow::refreshHistory);
+    connect(m_editor, &PictureEditor::penChanged, this, &MainWindow::showStatus);
+    connect(m_canvas, &CanvasView::zoomChanged, this, &MainWindow::showStatus);
     retranslate();
+    refreshHistory();
+    m_canvas->setFocus();
 }
 
 void MainWindow::changeEvent(QEvent *event)
@@ -56,6 +116,10 @@ void MainWindow::buildMenus()
 {
     m_fileMenu = menuBar()->addMenu(QString());
     m_fileMenu->setObjectName(u"fileMenu"_s);
+    m_openAction =
+        menuAction(m_fileMenu, u"openAction"_s, QKeySequence::keyBindings(QKeySequence::Open));
+    connect(m_openAction, &QAction::triggered, this, &MainWindow::chooseFile);
+    m_fileMenu->addSeparator();
     m_languageMenu = m_fileMenu->addMenu(QString());
     m_languageMenu->setObjectName(u"languageMenu"_s);
     m_languageGroup = new QActionGroup(this);
@@ -89,13 +153,162 @@ void MainWindow::buildMenus()
     connect(m_quitAction, &QAction::triggered, this, &QWidget::close);
 }
 
+void MainWindow::buildEditMenus()
+{
+    m_editMenu = menuBar()->addMenu(QString());
+    m_editMenu->setObjectName(u"editMenu"_s);
+    // as teclas do 1.x, que são as do Photoshop
+    m_undoAction = menuAction(m_editMenu, u"undoAction"_s,
+        {QKeySequence::Undo, QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Z)});
+    m_redoAction = menuAction(m_editMenu, u"redoAction"_s,
+        {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z), QKeySequence(Qt::CTRL | Qt::Key_Y)});
+    connect(m_undoAction, &QAction::triggered, m_editor, &PictureEditor::undo);
+    connect(m_redoAction, &QAction::triggered, m_editor, &PictureEditor::redo);
+
+    m_viewMenu = menuBar()->addMenu(QString());
+    m_viewMenu->setObjectName(u"viewMenu"_s);
+    m_zoomInAction = menuAction(m_viewMenu, u"zoomInAction"_s,
+        {QKeySequence(Qt::CTRL | Qt::Key_Equal), QKeySequence(Qt::CTRL | Qt::Key_Plus)});
+    m_zoomOutAction =
+        menuAction(m_viewMenu, u"zoomOutAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_Minus)});
+    m_fitAction = menuAction(m_viewMenu, u"fitAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_0)});
+    m_actualSizeAction =
+        menuAction(m_viewMenu, u"actualSizeAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_1)});
+    connect(m_zoomInAction, &QAction::triggered, this, [this] { m_canvas->stepZoom(1); });
+    connect(m_zoomOutAction, &QAction::triggered, this, [this] { m_canvas->stepZoom(-1); });
+    connect(m_fitAction, &QAction::triggered, m_canvas, &CanvasView::fitPicture);
+    connect(m_actualSizeAction, &QAction::triggered, m_canvas, &CanvasView::actualSize);
+
+    m_toolMenu = menuBar()->addMenu(QString());
+    m_toolMenu->setObjectName(u"toolMenu"_s);
+    auto *tools = new QActionGroup(this);
+    const auto tool = [this, tools](
+                          const QString &name, const QKeySequence &key, domain::PenKind kind) {
+        QAction *action = menuAction(m_toolMenu, name, {key});
+        action->setCheckable(true);
+        action->setChecked(m_editor->pen().kind == kind);
+        tools->addAction(action);
+        connect(action, &QAction::triggered, this, [this, kind] { m_editor->setTool(kind); });
+        return action;
+    };
+    m_brushAction = tool(u"brushAction"_s, QKeySequence(Qt::Key_B), domain::PenKind::Brush);
+    m_pencilAction =
+        tool(u"pencilAction"_s, QKeySequence(Qt::SHIFT | Qt::Key_B), domain::PenKind::Pencil);
+    m_eraserAction = tool(u"eraserAction"_s, QKeySequence(Qt::Key_E), domain::PenKind::Eraser);
+    m_toolMenu->addSeparator();
+    m_smallerAction =
+        menuAction(m_toolMenu, u"smallerAction"_s, {QKeySequence(Qt::Key_BracketLeft)});
+    m_largerAction =
+        menuAction(m_toolMenu, u"largerAction"_s, {QKeySequence(Qt::Key_BracketRight)});
+    m_softerAction = menuAction(m_toolMenu, u"softerAction"_s, {QKeySequence(Qt::Key_BraceLeft)});
+    m_harderAction = menuAction(m_toolMenu, u"harderAction"_s, {QKeySequence(Qt::Key_BraceRight)});
+    connect(m_smallerAction, &QAction::triggered, this, [this] { m_editor->stepSize(-1); });
+    connect(m_largerAction, &QAction::triggered, this, [this] { m_editor->stepSize(1); });
+    connect(m_softerAction, &QAction::triggered, this, [this] { m_editor->stepHardness(-1); });
+    connect(m_harderAction, &QAction::triggered, this, [this] { m_editor->stepHardness(1); });
+}
+
 void MainWindow::retranslate()
 {
     setWindowTitle(u"Voges Click"_s);
     m_fileMenu->setTitle(tr("&File"));
+    m_openAction->setText(tr("&Open…"));
     m_languageMenu->setTitle(tr("&Language"));
     m_systemLanguageAction->setText(tr("&System language"));
     m_quitAction->setText(tr("&Quit"));
+    m_editMenu->setTitle(tr("&Edit"));
+    m_undoAction->setText(tr("&Undo"));
+    m_redoAction->setText(tr("&Redo"));
+    m_viewMenu->setTitle(tr("&View"));
+    m_zoomInAction->setText(tr("Zoom &in"));
+    m_zoomOutAction->setText(tr("Zoom &out"));
+    m_fitAction->setText(tr("&Fit on screen"));
+    m_actualSizeAction->setText(tr("&Actual size"));
+    m_toolMenu->setTitle(tr("&Tools"));
+    m_brushAction->setText(tr("&Brush"));
+    m_pencilAction->setText(tr("&Pencil"));
+    m_eraserAction->setText(tr("&Eraser"));
+    m_smallerAction->setText(tr("&Smaller brush"));
+    m_largerAction->setText(tr("&Larger brush"));
+    m_softerAction->setText(tr("S&ofter brush"));
+    m_harderAction->setText(tr("&Harder brush"));
+    showStatus();
+}
+
+void MainWindow::showStatus()
+{
+    const domain::Pen &pen = m_editor->pen();
+    m_status->setText(tr("%1 px, hardness %2%  ·  %3%")
+            .arg(std::lround(pen.width))
+            .arg(std::lround(pen.hardness * 100))
+            .arg(std::lround(m_canvas->zoom() * 100)));
+}
+
+void MainWindow::refreshHistory()
+{
+    m_undoAction->setEnabled(m_editor->canUndo());
+    m_redoAction->setEnabled(m_editor->canRedo());
+}
+
+void MainWindow::chooseFile()
+{
+    QStringList patterns;
+    for (const std::string_view extension : application::openableExtensions) {
+        patterns << u"*."_s
+                + QString::fromUtf8(extension.data(), static_cast<qsizetype>(extension.size()));
+    }
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Open picture"), {}, tr("Pictures (%1)").arg(patterns.join(u' ')));
+    if (!path.isEmpty()) {
+        openFile(path);
+    }
+}
+
+void MainWindow::openFile(const QString &path)
+{
+    if (m_opening != nullptr && m_opening->isRunning()) {
+        return;
+    }
+    if (m_opening == nullptr) {
+        m_opening = new QFutureWatcher<Opened>(this);
+        connect(m_opening, &QFutureWatcher<Opened>::finished, this,
+            [this] { showOpened(m_openingPath, m_opening->result()); });
+    }
+    m_openingPath = path;
+    setCursor(Qt::BusyCursor);
+    const application::PictureReader &reader = m_reader;
+    const std::filesystem::path file(path.toStdU16String());
+    // readSafely já trata as exceções; o que o clang-tidy vê é a cópia do resultado
+    // NOLINTNEXTLINE(bugprone-exception-escape)
+    m_opening->setFuture(QtConcurrent::run([&reader, file] { return readSafely(reader, file); }));
+}
+
+void MainWindow::showOpened(const QString &path, const Opened &opened)
+{
+    unsetCursor();
+    if (!opened.has_value()) {
+        QString why;
+        switch (opened.error()) {
+        case application::ReadFailure::NotAPicture:
+            why = tr("This file is not a picture, or it is damaged.");
+            break;
+        case application::ReadFailure::Unsupported:
+            why = tr("Voges Click does not open this kind of picture.");
+            break;
+        case application::ReadFailure::TooLarge:
+            why = tr("This picture is too large to open.");
+            break;
+        case application::ReadFailure::CouldNotRead:
+            why = tr("The file could not be read.");
+            break;
+        }
+        QMessageBox::warning(this, tr("Open picture"), why);
+        Q_EMIT fileOpened(false);
+        return;
+    }
+    m_editor->open(opened->document);
+    setWindowTitle(QFileInfo(path).fileName() + u" — Voges Click"_s);
+    Q_EMIT fileOpened(true);
 }
 
 void MainWindow::chooseLanguage(std::optional<application::InterfaceLanguage> language)

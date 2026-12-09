@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <span>
 #include <vector>
 
@@ -22,6 +23,8 @@ enum class ReadFailure : std::uint8_t {
     Unsupported,
     // passa do tamanho de figura ou da memória que um arquivo pode pedir
     TooLarge,
+    // o arquivo não existe ou o sistema não deixou ler
+    CouldNotRead,
 };
 
 // Quanto do arquivo chegou à figura.
@@ -38,13 +41,14 @@ struct ReadPicture {
     ReadLoss loss = ReadLoss::None;
 };
 
-// Lê os bytes de um arquivo de figura de qualquer formato que o app abre.
+// Abre um arquivo de figura de qualquer formato que o app abre. Pode demorar:
+// quem chama não usa a thread da interface. Pode ser chamado de várias threads.
 class PictureReader {
 public:
     virtual ~PictureReader() = default;
 
-    [[nodiscard]] virtual std::expected<ReadPicture, ReadFailure> read(
-        std::span<const std::uint8_t> bytes) const = 0;
+    [[nodiscard]] virtual std::expected<ReadPicture, ReadFailure> readFile(
+        const std::filesystem::path &path) const = 0;
 };
 
 enum class WriteFailure : std::uint8_t {
