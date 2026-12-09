@@ -47,7 +47,7 @@
     { "name": "debug", "configurePreset": "debug" },
     { "name": "release", "configurePreset": "release" },
     { "name": "asan", "configurePreset": "asan" },
-    { "name": "fuzz", "configurePreset": "fuzz", "targets": ["fuzz_psd_reader"] }
+    { "name": "fuzz", "configurePreset": "fuzz", "targets": ["fuzz_psd_reader", "fuzz_tga_reader"] }
   ],
   "testPresets": [
     {

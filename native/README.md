@@ -13,6 +13,8 @@ cmake --build --preset debug
 ctest --preset debug
 ```
 
+Qt Image Formats must be installed too (WebP and TIFF): it comes with Homebrew's `qt`, and with the Qt installer it is a component of its own.
+
 When Qt is not where CMake looks, point `CMAKE_PREFIX_PATH` at it (for example `~/Qt/6.10.3/macos`).
 
 The presets are `debug`, `release`, `asan` (AddressSanitizer and UndefinedBehaviorSanitizer, not on Windows) and `fuzz` (below).
@@ -41,7 +43,7 @@ Always the `release` preset: the other two measure the checks, not the engine. W
 
 ## Fuzzing
 
-The PSD reader has a [libFuzzer](https://llvm.org/docs/LibFuzzer.html) target in `fuzz/`. CI runs it for two minutes on every pull request and for an hour every night, starting from the PSD files of `tests/fixtures/psd`. An input that breaks it is kept as an artifact of the run, and becomes a test before the fix.
+The PSD and TGA readers each have a [libFuzzer](https://llvm.org/docs/LibFuzzer.html) target in `fuzz/`. CI runs each for two minutes on every pull request and for an hour every night, starting from the files of `tests/fixtures`. An input that breaks it is kept as an artifact of the run, and becomes a test before the fix.
 
 The `fuzz` preset is for Linux with Clang 19 or newer:
 
@@ -61,6 +63,6 @@ mkdir -p corpus && cp tests/fixtures/psd/*.psd corpus/
 | `src/ui` | `click_ui` | Windows, menus, panels, on Qt Widgets. |
 | `src/app` | `voges-click` | `main.cpp`, which wires the rest. |
 | `tests` | | One Qt Test program per file; `tests/layering` proves the first two libraries cannot include Qt; `tests/fixtures` holds the files the tests read, each with its origin in the README there. |
-| `fuzz` | `fuzz_psd_reader` | The libFuzzer target of the PSD reader, built only by the `fuzz` preset. |
+| `fuzz` | `fuzz_psd_reader`, `fuzz_tga_reader` | The libFuzzer targets of the readers written by hand, built only by the `fuzz` preset. |
 | `benchmarks` | `bench_large_picture` | The engine measured without a window; the numbers are in [benchmarks.md](../docs/qt/benchmarks.md). |
 | `translations` | | The `.ts` files of Portuguese and Spanish. |
