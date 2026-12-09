@@ -144,8 +144,9 @@ void main() {
       final area = Rect.fromLTWH(0, 0, c.side.toDouble(), c.side.toDouble());
       // como o 1.x pinta na camada: os pixels dela primeiro, a marca por cima
       canvas.saveLayer(area, Paint());
-      if (c.under != null)
+      if (c.under != null) {
         canvas.drawRect(area, Paint()..color = Color(c.under!));
+      }
       mark.paint(canvas);
       canvas.restore();
       final image = await recorder.endRecording().toImage(c.side, c.side);
