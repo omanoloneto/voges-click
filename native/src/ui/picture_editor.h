@@ -1,0 +1,64 @@
+#pragma once
+
+#include "application/paint_stroke.h"
+#include "application/picture_history.h"
+#include "domain/pen_stroke.h"
+
+#include <QObject>
+#include <QPointF>
+
+#include <memory>
+#include <optional>
+
+namespace click::ui {
+
+class CanvasView;
+
+// Liga o canvas à figura: o que a caneta faz vira traço, e o que muda na
+// figura volta para o canvas. Guarda a ferramenta escolhida.
+class PictureEditor final : public QObject {
+    Q_OBJECT
+
+public:
+    // As medidas do 1.x.
+    static constexpr double minSize = 1;
+    static constexpr double maxSize = 1000;
+
+    // canvas é de quem chama e precisa viver mais que o editor.
+    PictureEditor(CanvasView &canvas, domain::Document picture, QObject *parent = nullptr);
+
+    [[nodiscard]] const domain::Document &picture() const noexcept { return m_history->picture(); }
+    // Figura nova ou aberta: o histórico da anterior vai embora.
+    void open(domain::Document picture);
+
+    [[nodiscard]] const domain::Pen &pen() const noexcept { return m_pen; }
+    void setTool(domain::PenKind kind);
+    void setSize(double size);
+    void setHardness(double hardness);
+    // Maior ou menor em passos, como os colchetes do 1.x.
+    void stepSize(int direction);
+    void stepHardness(int direction);
+
+    [[nodiscard]] bool canUndo() const noexcept;
+    [[nodiscard]] bool canRedo() const noexcept;
+    void undo();
+    void redo();
+
+Q_SIGNALS:
+    void historyChanged();
+    void penChanged();
+
+private:
+    void press(QPointF at, qreal pressure);
+    void move(QPointF at, qreal pressure);
+    void release();
+    void cancelStroke();
+    void showChange(const domain::Document &before);
+
+    CanvasView &m_canvas;
+    std::unique_ptr<application::PictureHistory> m_history;
+    std::optional<application::PaintStroke> m_stroke;
+    domain::Pen m_pen;
+};
+
+} // namespace click::ui

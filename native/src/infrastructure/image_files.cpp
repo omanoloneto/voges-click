@@ -9,6 +9,7 @@
 
 #include <QBuffer>
 #include <QByteArray>
+#include <QFile>
 #include <QImage>
 #include <QImageReader>
 #include <QImageWriter>
@@ -109,8 +110,27 @@ const char *qtFormatName(SaveFormat format)
 
 } // namespace
 
-std::expected<ReadPicture, ReadFailure> ImageFileReader::read(
-    std::span<const std::uint8_t> bytes) const
+std::expected<ReadPicture, ReadFailure> ImageFileReader::readFile(
+    const std::filesystem::path &path) const
+{
+    QFile file(QString::fromStdU16String(path.u16string()));
+    if (!file.open(QIODevice::ReadOnly)) {
+        return Failure(ReadFailure::CouldNotRead);
+    }
+    // um arquivo maior que toda a memória que uma figura pode pedir não é lido
+    if (std::cmp_greater(file.size(), application::readMemoryLimit)) {
+        return Failure(ReadFailure::TooLarge);
+    }
+    const QByteArray data = file.readAll();
+    if (std::cmp_not_equal(data.size(), file.size())) {
+        return Failure(ReadFailure::CouldNotRead);
+    }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): os bytes do arquivo
+    const auto *bytes = reinterpret_cast<const std::uint8_t *>(data.constData());
+    return read(std::span(bytes, static_cast<std::size_t>(data.size())));
+}
+
+std::expected<ReadPicture, ReadFailure> ImageFileReader::read(std::span<const std::uint8_t> bytes)
 {
     ReadLoss loss = ReadLoss::None;
     const bool psd = isPsd(bytes);

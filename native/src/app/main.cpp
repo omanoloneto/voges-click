@@ -1,5 +1,6 @@
 #include "app/version.h"
 #include "application/language_choice.h"
+#include "infrastructure/image_files.h"
 #include "infrastructure/settings_language_store.h"
 #include "ui/interface_translator.h"
 #include "ui/main_window.h"
@@ -7,6 +8,7 @@
 #include <QApplication>
 #include <QLocale>
 #include <QSettings>
+#include <QStringList>
 
 #include <cstdio>
 #include <cstdlib>
@@ -37,7 +39,13 @@ int run(int argc, char **argv)
     click::infrastructure::SettingsLanguageStore languageStore(settings);
     click::application::LanguageChoice languages(languageStore, std::move(systemLocales));
     click::ui::InterfaceTranslator translator;
-    click::ui::MainWindow window(languages, translator);
+    const click::infrastructure::ImageFileReader pictureReader;
+    click::ui::MainWindow window(languages, translator, pictureReader);
+    // um arquivo dado na linha de comando abre de uma vez
+    const QStringList arguments = QCoreApplication::arguments();
+    if (arguments.size() > 1) {
+        window.openFile(arguments.at(1));
+    }
     window.show();
     return QApplication::exec();
 }

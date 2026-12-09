@@ -91,7 +91,7 @@ private Q_SLOTS:
         QFETCH(QString, file);
         QFETCH(QString, pixels);
         QFETCH(int, tolerance);
-        const auto read = ImageFileReader().read(fixture(file));
+        const auto read = ImageFileReader::read(fixture(file));
         QVERIFY(read.has_value());
         QCOMPARE(read->loss, ReadLoss::None);
         QCOMPARE(read->document.width(), 6);
@@ -106,9 +106,21 @@ private Q_SLOTS:
         }
     }
 
+    void aFileIsReadFromItsPath()
+    {
+        const auto read = ImageFileReader().readFile(
+            std::filesystem::path(CLICK_FIXTURES_DIR "/images/picture.png"));
+        QVERIFY(read.has_value());
+        QCOMPARE(read->document.width(), 6);
+        QCOMPARE(ImageFileReader()
+                     .readFile(std::filesystem::path(CLICK_FIXTURES_DIR "/none.png"))
+                     .error(),
+            ReadFailure::CouldNotRead);
+    }
+
     void aPhotoTakenWithTheCameraTurnedOpensUpright()
     {
-        const auto read = ImageFileReader().read(fixture(u"/images/turned.jpg"_s));
+        const auto read = ImageFileReader::read(fixture(u"/images/turned.jpg"_s));
         QVERIFY(read.has_value());
         QCOMPARE(read->document.width(), 6);
         QCOMPARE(read->document.height(), 4);
@@ -127,7 +139,7 @@ private Q_SLOTS:
         const Document picture(4, 4,
             {{.id = 1, .name = "Paper", .pixels = TiledImage::filled(4, 4, white)},
                 {.id = 2, .name = "Dot", .pixels = TiledImage::fromImage(dot)}});
-        const auto read = ImageFileReader().read(writePsd(picture));
+        const auto read = ImageFileReader::read(writePsd(picture));
         QVERIFY(read.has_value());
         QCOMPARE(read->loss, ReadLoss::None);
         QCOMPARE(read->document.layers().size(), std::size_t {2});
@@ -138,27 +150,27 @@ private Q_SLOTS:
         Bytes lab = writePsd(flat(imageOf(1, 1, {1, 2, 3, 255})));
         // o modo de cor fica no byte 25 do cabeçalho; 9 é Lab
         lab[25] = 9;
-        QCOMPARE(ImageFileReader().read(lab).error(), ReadFailure::Unsupported);
+        QCOMPARE(ImageFileReader::read(lab).error(), ReadFailure::Unsupported);
     }
 
     void aCmykPsdOpensFlattened()
     {
-        const auto read = ImageFileReader().read(fixture(u"/psd/handmade_cmyk8.psd"_s));
+        const auto read = ImageFileReader::read(fixture(u"/psd/handmade_cmyk8.psd"_s));
         QVERIFY(read.has_value());
         QCOMPARE(read->loss, ReadLoss::Flattened);
     }
 
     void whatIsNotAPictureIsRefused()
     {
-        QCOMPARE(ImageFileReader().read(Bytes(64, 1)).error(), ReadFailure::NotAPicture);
-        QCOMPARE(ImageFileReader().read(Bytes {}).error(), ReadFailure::NotAPicture);
+        QCOMPARE(ImageFileReader::read(Bytes(64, 1)).error(), ReadFailure::NotAPicture);
+        QCOMPARE(ImageFileReader::read(Bytes {}).error(), ReadFailure::NotAPicture);
     }
 
     void aPictureLargerThanAllowedIsRefused()
     {
         QImage wide(maxPictureSide + 1, 1, QImage::Format_RGB888);
         wide.fill(Qt::white);
-        QCOMPARE(ImageFileReader().read(encoded(wide, "png")).error(), ReadFailure::TooLarge);
+        QCOMPARE(ImageFileReader::read(encoded(wide, "png")).error(), ReadFailure::TooLarge);
     }
 
     void pngKeepsEveryPixelAsItIs()
@@ -166,7 +178,7 @@ private Q_SLOTS:
         const RgbaImage picture = imageOf(6, 4, fixture(u"/images/picture.rgba"_s));
         const auto written = ImageFileWriter().write(flat(picture), SaveFormat::Png);
         QVERIFY(written.has_value());
-        const auto read = ImageFileReader().read(*written);
+        const auto read = ImageFileReader::read(*written);
         QVERIFY(read.has_value());
         QVERIFY(pixelsOf(*read) == fixture(u"/images/picture.rgba"_s));
     }
@@ -176,14 +188,14 @@ private Q_SLOTS:
         const Document picture = flat(imageOf(2, 1, {255, 0, 0, 255, 0, 0, 255, 0}));
         const auto bmp = ImageFileWriter().write(picture, SaveFormat::Bmp);
         QVERIFY(bmp.has_value());
-        const auto read = ImageFileReader().read(*bmp);
+        const auto read = ImageFileReader::read(*bmp);
         QVERIFY(read.has_value());
         QCOMPARE(read->document.layers().front().pixels.pixel(0, 0), red);
         QCOMPARE(read->document.layers().front().pixels.pixel(1, 0), white);
 
         const auto jpeg = ImageFileWriter().write(picture, SaveFormat::Jpeg);
         QVERIFY(jpeg.has_value());
-        const auto readJpeg = ImageFileReader().read(*jpeg);
+        const auto readJpeg = ImageFileReader::read(*jpeg);
         QVERIFY(readJpeg.has_value());
         QCOMPARE(readJpeg->document.width(), 2);
     }

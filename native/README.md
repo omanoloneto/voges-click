@@ -13,7 +13,7 @@ cmake --build --preset debug
 ctest --preset debug
 ```
 
-Qt Image Formats must be installed too (WebP and TIFF): it comes with Homebrew's `qt`, and with the Qt installer it is a component of its own.
+Qt Image Formats (WebP and TIFF) and Qt Shader Tools (the shaders of the canvas) must be installed too: they come with Homebrew's `qt`, and with the Qt installer each is a component of its own.
 
 When Qt is not where CMake looks, point `CMAKE_PREFIX_PATH` at it (for example `~/Qt/6.10.3/macos`).
 
