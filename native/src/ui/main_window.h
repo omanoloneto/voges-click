@@ -2,6 +2,7 @@
 
 #include "application/interface_language.h"
 #include "application/picture_file.h"
+#include "application/workers.h"
 
 #include <QFutureWatcher>
 #include <QMainWindow>
@@ -28,9 +29,11 @@ class MainWindow final : public QMainWindow {
     Q_OBJECT
 
 public:
-    // languages, translator e reader são de quem chama e precisam viver mais que a janela.
+    // languages, translator, reader e workers são de quem chama e precisam viver
+    // mais que a janela.
     MainWindow(application::LanguageChoice &languages, InterfaceTranslator &translator,
-        const application::PictureReader &reader, QWidget *parent = nullptr);
+        const application::PictureReader &reader, application::Workers &workers,
+        QWidget *parent = nullptr);
 
     [[nodiscard]] CanvasView &canvas() const noexcept { return *m_canvas; }
     [[nodiscard]] PictureEditor &editor() const noexcept { return *m_editor; }

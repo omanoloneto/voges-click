@@ -7,14 +7,16 @@
 #include <QPointF>
 #include <QRhiWidget>
 
+#include <array>
 #include <memory>
 #include <optional>
 
 namespace click::ui {
 
 // O canvas: mostra a figura na GPU, com zoom e pan, e avisa o que a caneta faz
-// em pixels da figura. A composição das camadas é feita na CPU, tile a tile, e
-// só os tiles de uma área que mudou são refeitos e enviados de novo.
+// em pixels da figura. Cada tile de cada camada é uma textura, enviada uma vez e
+// de novo só quando o tile muda; a GPU compõe as camadas com a opacidade e o
+// modo de cada uma.
 class CanvasView final : public QRhiWidget {
     Q_OBJECT
 
@@ -25,10 +27,10 @@ public:
     CanvasView(const CanvasView &) = delete;
     CanvasView &operator=(const CanvasView &) = delete;
 
-    // Figura nova: tudo é refeito e ela aparece inteira.
+    // Figura nova: ela aparece inteira.
     void showPicture(const domain::Document &picture);
-    // A mesma figura mudou em area; sem area, nada que aparece mudou.
-    void updatePicture(const domain::Document &picture, std::optional<domain::PixelRect> area);
+    // A mesma figura mudou: só os tiles que não são mais os mesmos vão de novo para a GPU.
+    void updatePicture(const domain::Document &picture);
 
     [[nodiscard]] double zoom() const noexcept { return m_viewport.zoom(); }
     void stepZoom(int direction);
@@ -64,16 +66,16 @@ protected:
 private:
     struct Gpu;
 
-    void markDirty(const domain::PixelRect &area);
     void viewMoved();
+    // a matriz que leva pixels da figura à tela, o tamanho do alvo e o do xadrez
+    [[nodiscard]] std::array<float, 20> viewUniform(QSize pixels, double ratio) const;
     [[nodiscard]] QPointF toPicture(QPointF viewPoint) const;
     void startPan(QPointF at);
 
     std::unique_ptr<Gpu> m_gpu;
     std::optional<domain::Document> m_picture;
     Viewport m_viewport;
-    std::optional<domain::PixelRect> m_dirty;
-    bool m_rebuild = false;
+    bool m_changed = false;
     bool m_spaceHeld = false;
     bool m_panning = false;
     bool m_drawing = false;

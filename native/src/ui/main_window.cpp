@@ -79,7 +79,7 @@ QAction *menuAction(QMenu *menu, const QString &name, const QList<QKeySequence> 
 } // namespace
 
 MainWindow::MainWindow(application::LanguageChoice &languages, InterfaceTranslator &translator,
-    const application::PictureReader &reader, QWidget *parent)
+    const application::PictureReader &reader, application::Workers &workers, QWidget *parent)
     : QMainWindow(parent)
     , m_languages(languages)
     , m_translator(translator)
@@ -92,7 +92,7 @@ MainWindow::MainWindow(application::LanguageChoice &languages, InterfaceTranslat
     // o nome da camada da folha em branco já sai no idioma escolhido
     m_translator.apply(m_languages.current());
     setCentralWidget(m_canvas);
-    m_editor = new PictureEditor(*m_canvas, blankPicture(tr("Background")), this);
+    m_editor = new PictureEditor(*m_canvas, workers, blankPicture(tr("Background")), this);
     statusBar()->addPermanentWidget(m_status);
     buildMenus();
     buildEditMenus();

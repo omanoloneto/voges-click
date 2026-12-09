@@ -128,6 +128,13 @@ In progress since 2026-12-08, in [#19](https://github.com/omanoloneto/voges-clic
 
 **If it does not pass,** the rewrite stops here and the numbers go to this page with what was tried. Everything up to M3 is small enough to throw away; everything after it is not.
 
+In progress since 2026-12-09, in [#24](https://github.com/omanoloneto/voges-click/pull/24) to [#27](https://github.com/omanoloneto/voges-click/pull/27). The canvas composites the layers on the graphics card, with the opacity and blend mode of each; the numbers so far are in [benchmarks.md](benchmarks.md#the-window-m3), measured on a Mac in use.
+
+- **At the pace of the display**, as 1.x: the brush of 40 px, the pencil, the eraser, the opacity slider, zoom and pan, and everything at 100%.
+- **Not yet**, with the whole picture on the screen: the soft brush of 400 px, undo and redo.
+- **Memory is above 1.x**: every tile is kept both in memory and on the graphics card.
+- **Open**: measuring on an idle Mac and on a Celita Chromebook, and pen pressure.
+
 ### M4: the editor
 
 Everything in the parity checklist below, with the layout of 1.2.1 rebuilt from Qt parts: tools in a toolbar on the left, the options bar on top, color and layers as dock widgets on the right, pictures as tabs.

@@ -267,6 +267,21 @@ private Q_SLOTS:
         QCOMPARE(part.pixel(129, 89), red);
         QCOMPARE(part.pixel(130, 90), white);
     }
+
+    void eachTileSaysWhereItSits()
+    {
+        RgbaImage dot(1, 1);
+        dot.setPixel(0, 0, red);
+        // a imagem cresceu 10 px para a esquerda: os tiles começam antes dela
+        const TiledImage image = TiledImage::transparent(600, 300)
+                                     .patched(dot, 300, 10)
+                                     .resized({.left = -10, .top = 0, .right = 600, .bottom = 300});
+        const auto placed = image.placedTiles();
+        QCOMPARE(placed.size(), std::size_t {1});
+        QCOMPARE(placed.front().left, 256 + 10);
+        QCOMPARE(placed.front().top, 0);
+        QCOMPARE(placed.front().tile->pixel(300 + 10 - placed.front().left, 10), red);
+    }
 };
 
 QTEST_APPLESS_MAIN(TiledImageTest)
