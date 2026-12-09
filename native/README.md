@@ -41,6 +41,16 @@ cmake --build --preset release --target benchmark       # 8192 × 8192, 24 layer
 
 Always the `release` preset: the other two measure the checks, not the engine. When a number changes, [benchmarks.md](../docs/qt/benchmarks.md) changes in the same pull request.
 
+## Real PSD files
+
+`tst_real_psd` opens every PSD of a folder outside the repository: the repository is public, and the files people send are theirs. Without the folder it is skipped, as in CI.
+
+```sh
+CLICK_REAL_PSD_DIR=~/psd-de-teste ctest --preset debug -R tst_real_psd --output-on-failure
+```
+
+Each file must open, layer by layer (CMYK flattened), and its whole picture must composite.
+
 ## Fuzzing
 
 The PSD and TGA readers each have a [libFuzzer](https://llvm.org/docs/LibFuzzer.html) target in `fuzz/`. CI runs each for two minutes on every pull request and for an hour every night, starting from the files of `tests/fixtures`. An input that breaks it is kept as an artifact of the run, and becomes a test before the fix.

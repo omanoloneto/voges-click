@@ -99,9 +99,25 @@ Done on 2026-12-02, in [#13](https://github.com/omanoloneto/voges-click/pull/13)
 - PSD reader and writer (layers, opacity, blend modes, visibility, names), ported from `psd_reader.dart` and `psd_writer.dart` with `psd_test` first.
 - PNG, JPEG, BMP, GIF, WebP, TIFF, TGA and ICO through `QImageReader` and `QImageWriter` (Qt Image Formats for WebP, TIFF and TGA).
 - A fuzz target for the PSD reader (libFuzzer, Linux), run in CI for a fixed time on every pull request and longer every night.
-- A folder of real `.psd` files saved by Photoshop, GIMP, Photopea, Krita and Affinity (roadmap phase 0, item 2), each opened in a test.
+- A folder of real `.psd` files saved by Photoshop, GIMP, Photopea, Krita and Affinity (roadmap phase 0, item 2), each opened in a test. The folder stays outside the repository, which is public: the files are the work of whoever saved them. `tst_real_psd` reads it from `CLICK_REAL_PSD_DIR`.
 
 **Exit:** every file of 1.2.1's tests and of the real-file folder opens with the expected pixels; a picture saved by 2.0 opens in 1.2.1 and in Photopea; one hour of fuzzing without a crash or a sanitizer report.
+
+In progress since 2026-12-08, in [#19](https://github.com/omanoloneto/voges-click/pull/19) to [#23](https://github.com/omanoloneto/voges-click/pull/23):
+
+- Done:
+  - the PSD reader and writer;
+  - CMYK opened flattened, as 1.x did;
+  - the formats of Qt, with a TGA reader of its own, because the one of Qt opens one kind of TGA only;
+  - the fuzz targets;
+  - the files of 1.2.1's tests and those saved by 1.2.1 open with the pixels 1.x shows;
+  - what 2.0 saves is byte for byte what 1.2.1 saves, so 1.2.1 opens it;
+  - one hour of fuzzing the PSD reader on a Mac: 1.48 million inputs, no crash.
+- Open:
+  - a PSD saved by 2.0 opened in Photopea, by hand;
+  - the real-file folder: two files saved by Photoshop so far, none from GIMP, Photopea, Krita or Affinity;
+  - the first nightly hour of fuzzing in CI, which starts once this is on `main`.
+- Not ported, because 1.2.1 does not open them either: Lab, 32 bits and PSB.
 
 ### M3: canvas go/no-go
 
