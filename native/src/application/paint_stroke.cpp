@@ -3,6 +3,8 @@
 #include "domain/picture_limits.h"
 
 #include <cassert>
+#include <optional>
+#include <vector>
 
 namespace click::application {
 
@@ -23,8 +25,10 @@ PixelRect roomFor(const domain::Layer &layer, const PixelRect &picture)
 
 } // namespace
 
-PaintStroke::PaintStroke(PictureHistory &history, const domain::Pen &pen, domain::Point start)
+PaintStroke::PaintStroke(
+    PictureHistory &history, Workers &workers, const domain::Pen &pen, domain::Point start)
     : m_history(history)
+    , m_workers(workers)
     , m_preview(history.picture())
     , m_before(history.activeLayer())
     , m_live(m_before)
@@ -64,11 +68,37 @@ std::optional<PixelRect> PaintStroke::paintArea(const PixelRect &area)
         return std::nullopt;
     }
     // o traço é pintado do zero sobre os pixels de antes dele: assim um
-    // movimento não pinta de novo por cima do anterior
+    // movimento não pinta de novo por cima do anterior. Cada tile da camada que
+    // a área toca é um pedaço, pintado ao mesmo tempo que os outros.
     const PixelRect local = inside.translated(-m_before.offsetX, -m_before.offsetY);
-    domain::RgbaImage patch = m_before.pixels.region(local);
-    m_stroke->paint(patch, inside.left, inside.top, inside);
-    m_live.pixels = m_live.pixels.patched(patch, local.left, local.top);
+    std::vector<PixelRect> pieces;
+    const auto first = [](int value) {
+        return value - (((value % domain::tileSize) + domain::tileSize) % domain::tileSize);
+    };
+    for (int top = first(local.top); top < local.bottom; top += domain::tileSize) {
+        for (int left = first(local.left); left < local.right; left += domain::tileSize) {
+            const PixelRect piece = local.intersected({.left = left,
+                .top = top,
+                .right = left + domain::tileSize,
+                .bottom = top + domain::tileSize});
+            if (!piece.isEmpty()) {
+                pieces.push_back(piece);
+            }
+        }
+    }
+    std::vector<std::optional<domain::RgbaImage>> patches(pieces.size());
+    m_workers.run(pieces.size(), [this, &pieces, &patches](std::size_t index) {
+        const PixelRect &piece = pieces[index];
+        domain::RgbaImage patch = m_before.pixels.region(piece);
+        const PixelRect inPicture = piece.translated(m_before.offsetX, m_before.offsetY);
+        m_stroke->paint(patch, inPicture.left, inPicture.top, inPicture);
+        patches[index] = std::move(patch);
+    });
+    for (std::size_t index = 0; index < pieces.size(); ++index) {
+        if (const auto &patch = patches[index]; patch.has_value()) {
+            m_live.pixels = m_live.pixels.patched(*patch, pieces[index].left, pieces[index].top);
+        }
+    }
     m_preview = m_preview.replacing(m_live);
     return inside;
 }

@@ -42,6 +42,15 @@ public:
     // Os tiles que existem, linha a linha; o mesmo tile pode aparecer mais de uma vez.
     [[nodiscard]] std::vector<const Tile *> tiles() const;
 
+    // Um tile e onde o canto de cima à esquerda dele fica na imagem; pode ficar
+    // à esquerda ou acima dela, e o que passa da imagem é transparente.
+    struct PlacedTile {
+        int left = 0;
+        int top = 0;
+        const Tile *tile = nullptr;
+    };
+    [[nodiscard]] std::vector<PlacedTile> placedTiles() const;
+
     // A imagem com patch em (x, y) no lugar do que havia ali; o que sobra para
     // fora é ignorado. Com changes, os tiles que ele diz não mudarem ficam como estão.
     [[nodiscard]] TiledImage patched(

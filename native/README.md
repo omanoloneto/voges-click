@@ -39,7 +39,7 @@ cmake --build --preset release --target benchmark       # 8192 × 8192, 24 layer
 ./build/release/benchmarks/bench_large_picture 2048     # a smaller picture (on Windows the program is in build\release)
 ```
 
-Always the `release` preset: the other two measure the checks, not the engine. When a number changes, [benchmarks.md](../docs/qt/benchmarks.md) changes in the same pull request.
+Always the `release` preset: the other two measure the checks, not the engine. The window has a benchmark of its own, `bench_canvas`, which needs a screen; see [benchmarks.md](../docs/qt/benchmarks.md#the-window-m3). When a number changes, [benchmarks.md](../docs/qt/benchmarks.md) changes in the same pull request.
 
 ## Real PSD files
 
