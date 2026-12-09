@@ -51,6 +51,10 @@ click_add_test(tst_free_transform
     SOURCES domain/tst_free_transform.cpp
     LIBRARIES click_domain)
 
+click_add_test(tst_pen_stroke
+    SOURCES domain/tst_pen_stroke.cpp
+    LIBRARIES click_domain)
+
 click_add_test(tst_interface_language
     SOURCES application/tst_interface_language.cpp
     LIBRARIES click_application)
