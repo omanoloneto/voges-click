@@ -124,7 +124,7 @@ In 1.x Skia draws the brush, the pencil, the eraser, the shapes, the gradient an
 
 - `.dmg`, Inno Setup installer and `.deb`, each with Qt inside (`macdeployqt`, `windeployqt`, and a deploy step for Linux), built by the release workflow.
 - Voges Updater as a standalone program on Windows and Linux (work in `voges-word`), shipped inside each package as on macOS.
-- The `.deb` inside `celita-os-completo`: measured size, and the dependencies it needs from Debian 13.
+- The `.deb` inside `celita-os-completo`: measured size, and the dependencies it needs from Debian 13. Its Qt Image Formats plugins are built from source with their own libtiff and libwebp (`native/ci/qt-image-formats.sh`): the official ones need a libtiff that Debian 13 does not have.
 
 **Exit:** on a real machine of each system, an installed 1.2.1 updates itself to a 2.0 release candidate, keeps its language setting and still opens `.psd` from "Open with"; the Celita image boots with 2.0 and opens the editor.
 
@@ -162,6 +162,7 @@ From the "What it does" list of the README for 1.2.1. A line is ticked when it w
 | A malicious `.psd` crashes the app or worse | Bounds-checked reader, limits on sizes, fuzzing in CI (rules: [security](engineering-rules.md#security)) |
 | 1.x leaned on Skia for more than blending (found in M1): brush, shapes, gradient, text and resampling have no Dart code to port | Written as domain kernels in M4, checked against reference images from 1.2; text comes from `QPainter` behind a port. M3 already needs the brush and the eraser, so their cost is known before the editor is built |
 | The rewrite drags on while 1.x needs fixes | 1.x stays buildable on `main` until M6; fixes go there with a test, and the same test is ported |
+| The official Qt for Linux loads TIFF through the system's `libtiff.so.5`, which Ubuntu 24.04 and Debian 13 no longer have (found in M2) | The Linux package ships Qt Image Formats built from source with its own libtiff and libwebp, as `native/ci/qt-image-formats.sh` does for CI; M5 checks that a TIFF opens on the Celita image |
 | Bundled Qt makes the Celita package too big for its apt repository | Measured in M5; the Celita side already has a size budget to check against |
 | `QRhi` changes between Qt releases | Only the canvas adapter includes it, and Qt is pinned per release |
 | Updating from 1.x breaks for someone | The compatibility table above, checked on real machines in M5 |
