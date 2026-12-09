@@ -34,14 +34,13 @@ using domain::toSize;
 
 using Bytes = std::span<const std::uint8_t>;
 using Failure = std::unexpected<ReadFailure>;
+// Os canais de uma camada, do alfa (0) ao azul (3).
+using Planes = std::array<std::optional<std::vector<std::uint8_t>>, 4>;
 
 constexpr std::uint16_t grayscaleMode = 1;
 constexpr std::uint16_t rgbMode = 3;
 constexpr std::uint16_t maxChannels = 56;
 constexpr int maxLayers = 8'000;
-// toda a memória que os pixels de um arquivo podem pedir ao abrir; um PSD de
-// 100 MB pode prometer camadas de dezenas de GB
-constexpr std::uint64_t maxOpenBytes = std::uint64_t {4} * 1024 * 1024 * 1024;
 // camada a mais que isso da figura não faz sentido e estouraria as contas em int
 constexpr std::int64_t maxLayerReach = std::int64_t {10} * domain::maxPictureSide;
 
@@ -167,9 +166,10 @@ struct Record {
 
 class Reader {
 public:
-    Reader(ByteReader &input, const Header &header)
+    Reader(ByteReader &input, const Header &header, std::uint64_t memoryLimit)
         : m_input(input)
         , m_header(header)
+        , m_budget(memoryLimit)
     {
     }
 
@@ -245,7 +245,7 @@ public:
         }
         const std::size_t rowBytes = toSize(m_header.width) * sampleBytes();
         const std::size_t height = toSize(m_header.height);
-        std::array<std::optional<std::vector<std::uint8_t>>, 4> planes;
+        Planes planes;
         switch (m_input.u16()) {
         case 0:
             for (std::size_t channel = 0; channel < colors; ++channel) {
@@ -275,13 +275,15 @@ public:
         default:
             return Failure(ReadFailure::Unsupported);
         }
-        return assemble(planes, m_header.width, m_header.height);
+        return assemble(std::move(planes), m_header.width, m_header.height);
     }
 
 private:
     [[nodiscard]] std::size_t sampleBytes() const noexcept { return toSize(m_header.depth / 8); }
 
-    // Reserva a memória de uma camada de width × height, ou diz que o arquivo pede demais.
+    // Reserva a memória de uma camada de width × height, ou diz que o arquivo
+    // pede demais. Ler uma camada usa o dobro disso por um instante: os canais
+    // e a imagem montada.
     [[nodiscard]] std::expected<void, ReadFailure> spend(std::int64_t width, std::int64_t height)
     {
         if (width > domain::maxPictureSide || height > domain::maxPictureSide) {
@@ -289,7 +291,7 @@ private:
         }
         const auto bytes = static_cast<std::uint64_t>(
             domain::pictureBytes(static_cast<int>(width), static_cast<int>(height)));
-        if (bytes > m_budget) {
+        if (bytes * 2 > m_budget) {
             return Failure(ReadFailure::TooLarge);
         }
         m_budget -= bytes;
@@ -393,7 +395,7 @@ private:
                 return spent;
             }
         }
-        std::array<std::optional<std::vector<std::uint8_t>>, 4> planes;
+        Planes planes;
         for (const Channel &channel : record.channels) {
             if (!m_input.has(channel.length)) {
                 return Failure(ReadFailure::NotAPicture);
@@ -409,8 +411,9 @@ private:
             m_input.seek(end);
         }
         if (sound) {
-            record.pixels = TiledImage::fromImage(
-                assemble(planes, static_cast<int>(width), static_cast<int>(height)));
+            const RgbaImage image =
+                assemble(std::move(planes), static_cast<int>(width), static_cast<int>(height));
+            record.pixels = TiledImage::fromImage(image);
         }
         return {};
     }
@@ -513,10 +516,9 @@ private:
         return bytes;
     }
 
-    // planes vai do alfa (0) ao azul (3); canal que falta é preto, alfa que falta é opaco.
-    [[nodiscard]] RgbaImage assemble(
-        const std::array<std::optional<std::vector<std::uint8_t>>, 4> &planes, int width,
-        int height) const
+    // Canal que falta é preto, alfa que falta é opaco. Os canais são soltos
+    // aqui, antes de a imagem virar tiles.
+    [[nodiscard]] RgbaImage assemble(Planes planes, int width, int height) const
     {
         RgbaImage image(width, height);
         const auto &alpha = planes[0];
@@ -543,7 +545,7 @@ private:
     Header m_header;
     std::vector<Record> m_records;
     bool m_simplified = false;
-    std::uint64_t m_budget = maxOpenBytes;
+    std::uint64_t m_budget;
 };
 
 std::expected<Header, ReadFailure> readHeader(ByteReader &input)
@@ -612,14 +614,15 @@ std::expected<void, ReadFailure> readLayerBlocks(
 
 } // namespace
 
-std::expected<ReadPicture, ReadFailure> readPsd(std::span<const std::uint8_t> bytes)
+std::expected<ReadPicture, ReadFailure> readPsd(
+    std::span<const std::uint8_t> bytes, std::uint64_t memoryLimit)
 {
     ByteReader input(bytes);
     const auto header = readHeader(input);
     if (!header.has_value()) {
         return Failure(header.error());
     }
-    Reader reader(input, *header);
+    Reader reader(input, *header, memoryLimit);
 
     input.skip(input.u32());
     input.skip(input.u32());

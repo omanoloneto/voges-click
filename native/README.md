@@ -15,12 +15,12 @@ ctest --preset debug
 
 When Qt is not where CMake looks, point `CMAKE_PREFIX_PATH` at it (for example `~/Qt/6.10.3/macos`).
 
-The presets are `debug`, `release` and `asan` (AddressSanitizer and UndefinedBehaviorSanitizer, not on Windows).
+The presets are `debug`, `release`, `asan` (AddressSanitizer and UndefinedBehaviorSanitizer, not on Windows) and `fuzz` (below).
 
 ## Before a pull request
 
 ```sh
-git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' 'benchmarks/*.cpp' | xargs clang-format -i
+git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' 'benchmarks/*.cpp' 'fuzz/*.cpp' | xargs clang-format -i
 git ls-files 'src/*.cpp' 'tests/*.cpp' 'benchmarks/*.cpp' ':!tests/layering' | xargs clang-tidy -p build/debug --quiet
 cmake --build --preset debug --target update_translations   # then translate what is new in translations/
 ctest --preset debug && ctest --preset asan
@@ -39,6 +39,18 @@ cmake --build --preset release --target benchmark       # 8192 × 8192, 24 layer
 
 Always the `release` preset: the other two measure the checks, not the engine. When a number changes, [benchmarks.md](../docs/qt/benchmarks.md) changes in the same pull request.
 
+## Fuzzing
+
+The PSD reader has a [libFuzzer](https://llvm.org/docs/LibFuzzer.html) target in `fuzz/`. CI runs it for two minutes on every pull request and for an hour every night, starting from the PSD files of `tests/fixtures/psd`. An input that breaks it is kept as an artifact of the run, and becomes a test before the fix.
+
+The `fuzz` preset is for Linux with Clang 19 or newer:
+
+```sh
+CC=clang-19 CXX=clang++-19 cmake --preset fuzz && cmake --build --preset fuzz
+mkdir -p corpus && cp tests/fixtures/psd/*.psd corpus/
+./build/fuzz/fuzz/fuzz_psd_reader corpus -dict=fuzz/psd.dict -max_len=65536 -max_total_time=600
+```
+
 ## Layout
 
 | Folder | Library | What goes in it |
@@ -49,5 +61,6 @@ Always the `release` preset: the other two measure the checks, not the engine. W
 | `src/ui` | `click_ui` | Windows, menus, panels, on Qt Widgets. |
 | `src/app` | `voges-click` | `main.cpp`, which wires the rest. |
 | `tests` | | One Qt Test program per file; `tests/layering` proves the first two libraries cannot include Qt; `tests/fixtures` holds the files the tests read, each with its origin in the README there. |
+| `fuzz` | `fuzz_psd_reader` | The libFuzzer target of the PSD reader, built only by the `fuzz` preset. |
 | `benchmarks` | `bench_large_picture` | The engine measured without a window; the numbers are in [benchmarks.md](../docs/qt/benchmarks.md). |
 | `translations` | | The `.ts` files of Portuguese and Spanish. |

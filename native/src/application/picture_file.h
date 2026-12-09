@@ -7,6 +7,10 @@
 namespace click::application {
 
 // Por que um arquivo não abriu.
+// Toda a memória que os pixels de um arquivo podem pedir ao abrir: um PSD de
+// 100 MB pode prometer dezenas de GB em camadas comprimidas.
+constexpr std::uint64_t readMemoryLimit = std::uint64_t {4} * 1024 * 1024 * 1024;
+
 enum class ReadFailure : std::uint8_t {
     // não é uma figura, ou está estragado
     NotAPicture,

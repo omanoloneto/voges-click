@@ -7,6 +7,9 @@ on:
     paths: ['native/**', '.github/workflows/native.yml']
   pull_request:
     paths: ['native/**', '.github/workflows/native.yml']
+  # toda noite, uma hora de fuzzing no que está na main
+  schedule:
+    - cron: '17 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +34,7 @@ defaults:
 jobs:
   build:
     name: ${{ matrix.name }}
+    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
     # download de ferramenta que trava não pode segurar a fila por horas
     timeout-minutes: 20
@@ -89,6 +93,7 @@ jobs:
 
   sanitizers:
     name: Sanitizers
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     # download de ferramenta que trava não pode segurar a fila por horas
     timeout-minutes: 20
@@ -139,7 +144,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Format
-        run: git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' 'benchmarks/*.cpp' | xargs clang-format --dry-run --Werror
+        run: git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' 'benchmarks/*.cpp' 'fuzz/*.cpp' | xargs clang-format --dry-run --Werror
 
       - name: Translations are complete
         run: |
@@ -174,3 +179,42 @@ jobs:
             2>&1 | tee clazy.log
           # um arquivo que o clazy não consegue ler também é falha, não silêncio
           ! grep -qE 'warning:|error:' clazy.log
+
+  fuzz:
+    name: Fuzz the PSD reader
+    runs-on: ubuntu-24.04
+    # dois minutos em cada pull request; uma hora à noite
+    timeout-minutes: ${{ github.event_name == 'schedule' && 80 || 20 }}
+    env:
+      FUZZ_SECONDS: ${{ github.event_name == 'schedule' && 3600 || 120 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build clang-19 libclang-rt-19-dev \
+            libgl1-mesa-dev libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1
+          python3 -m pip install --user --break-system-packages "aqtinstall==$AQT_VERSION"
+          python3 -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 --outputdir "$RUNNER_TEMP/qt"
+          echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/qt/$QT_VERSION/gcc_64" >> "$GITHUB_ENV"
+      - name: Build
+        env:
+          CC: clang-19
+          CXX: clang++-19
+        run: |
+          cmake --preset fuzz
+          cmake --build --preset fuzz
+      # os arquivos de teste são o ponto de partida; o que quebrar fica em crashes/
+      - name: Fuzz
+        run: |
+          mkdir -p corpus crashes
+          cp tests/fixtures/psd/*.psd corpus/
+          ./build/fuzz/fuzz/fuzz_psd_reader corpus -dict=fuzz/psd.dict -max_len=65536 \
+            -max_total_time="$FUZZ_SECONDS" -timeout=10 -rss_limit_mb=2048 \
+            -artifact_prefix=crashes/ -print_final_stats=1
+      - name: Inputs that broke the reader
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: psd-reader-crashes
+          path: native/crashes/

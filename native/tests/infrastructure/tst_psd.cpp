@@ -240,6 +240,22 @@ private Q_SLOTS:
         QCOMPARE(readPsd(bytes).error(), ReadFailure::TooLarge);
     }
 
+    // Cada camada pede o dobro do que ocupa enquanto é lida: os canais e a imagem montada.
+    void aFileThatAsksForMoreMemoryThanAllowedIsRefused()
+    {
+        const auto opaque = [](int, int) { return 0xFF808080U; };
+        // 400 bytes embaixo, 1 600 em cima
+        const Bytes bytes = writePsd(Document(20, 20,
+            {plain(1, "Small", filled(10, 10, opaque)),
+                plain(2, "Large", filled(20, 20, opaque))}));
+        constexpr std::uint64_t small = 400;
+        constexpr std::uint64_t large = 1'600;
+        QVERIFY(readPsd(bytes, small + large * 2).has_value());
+        QCOMPARE(readPsd(bytes, small + large * 2 - 1).error(), ReadFailure::TooLarge);
+        // a de cima sozinha caberia: o que a de baixo já ocupa conta
+        QCOMPARE(readPsd(bytes, large * 2).error(), ReadFailure::TooLarge);
+    }
+
     void kindsNotReadLayerByLayerAreUnsupported()
     {
         Bytes psb = writePsd(sample());
