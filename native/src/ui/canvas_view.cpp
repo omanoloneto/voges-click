@@ -159,7 +159,7 @@ struct CanvasView::Gpu {
         vertices.reset(rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer,
             static_cast<quint32>(corners.size() * sizeof(float))));
         vertices->create();
-        updates->uploadStaticBuffer(vertices.get(), corners.corners());
+        updates->uploadStaticBuffer(vertices.get(), corners.data());
     }
 
     QRhiShaderResourceBindings *bindingsFor(QRhiTexture *texture, QRhiSampler *sampler) const
