@@ -53,7 +53,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build libgl1-mesa-dev \
-            libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1
+            libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1 zlib1g-dev
 
       - name: Build tools (macOS)
         if: runner.os == 'macOS'
@@ -64,8 +64,13 @@ jobs:
         run: |
           python3 -m pip install --user --break-system-packages "aqtinstall==$AQT_VERSION"
           python3 -m aqt install-qt ${{ matrix.host }} desktop "$QT_VERSION" ${{ matrix.arch }} \
-            --outputdir "$RUNNER_TEMP/qt"
+            -m qtimageformats --outputdir "$RUNNER_TEMP/qt"
           echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/qt/$QT_VERSION/${{ matrix.dir }}" >> "$GITHUB_ENV"
+
+      # o TIFF do Qt oficial para Linux pede a libtiff.so.5, que o Ubuntu 24.04 não tem
+      - name: Image formats with their own libraries (Linux)
+        if: runner.os == 'Linux'
+        run: ci/qt-image-formats.sh "$CMAKE_PREFIX_PATH" "$QT_VERSION"
 
       - name: Build and test
         if: runner.os != 'Windows'
@@ -104,12 +109,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build clang-19 libclang-rt-19-dev \
-            libgl1-mesa-dev libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1
+            libgl1-mesa-dev libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1 zlib1g-dev
       - name: Qt
         run: |
           python3 -m pip install --user --break-system-packages "aqtinstall==$AQT_VERSION"
           python3 -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 --outputdir "$RUNNER_TEMP/qt"
           echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/qt/$QT_VERSION/gcc_64" >> "$GITHUB_ENV"
+      # o TIFF do Qt oficial para Linux pede a libtiff.so.5, que o Ubuntu 24.04 não tem
+      - name: Image formats with their own libraries
+        run: ci/qt-image-formats.sh "$CMAKE_PREFIX_PATH" "$QT_VERSION"
       - name: Build and test with AddressSanitizer and UndefinedBehaviorSanitizer
         env:
           CC: clang-19
@@ -137,7 +145,8 @@ jobs:
             python3-pip libgl1-mesa-dev libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1 libglib2.0-0t64
           python3 -m pip install --break-system-packages "aqtinstall==$AQT_VERSION" \
             "clang-format==$CLANG_FORMAT_VERSION" "clang-tidy==$CLANG_TIDY_VERSION"
-          python3 -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 --outputdir "$RUNNER_TEMP/qt"
+          python3 -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -m qtimageformats \
+            --outputdir "$RUNNER_TEMP/qt"
           echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/qt/$QT_VERSION/gcc_64" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - name: Trust the checkout
@@ -181,10 +190,10 @@ jobs:
           ! grep -qE 'warning:|error:' clazy.log
 
   fuzz:
-    name: Fuzz the PSD reader
+    name: Fuzz the file readers
     runs-on: ubuntu-24.04
-    # dois minutos em cada pull request; uma hora à noite
-    timeout-minutes: ${{ github.event_name == 'schedule' && 80 || 20 }}
+    # dois minutos por leitor em cada pull request; uma hora por leitor à noite
+    timeout-minutes: ${{ github.event_name == 'schedule' && 140 || 20 }}
     env:
       FUZZ_SECONDS: ${{ github.event_name == 'schedule' && 3600 || 120 }}
     steps:
@@ -195,7 +204,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends ninja-build clang-19 libclang-rt-19-dev \
             libgl1-mesa-dev libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1
           python3 -m pip install --user --break-system-packages "aqtinstall==$AQT_VERSION"
-          python3 -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 --outputdir "$RUNNER_TEMP/qt"
+          python3 -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -m qtimageformats \
+            --outputdir "$RUNNER_TEMP/qt"
           echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/qt/$QT_VERSION/gcc_64" >> "$GITHUB_ENV"
       - name: Build
         env:
@@ -207,14 +217,21 @@ jobs:
       # os arquivos de teste são o ponto de partida; o que quebrar fica em crashes/
       - name: Fuzz
         run: |
-          mkdir -p corpus crashes
-          cp tests/fixtures/psd/*.psd corpus/
-          ./build/fuzz/fuzz/fuzz_psd_reader corpus -dict=fuzz/psd.dict -max_len=65536 \
+          mkdir -p crashes
+          for reader in psd tga; do
+            mkdir -p "corpus/$reader"
+          done
+          cp tests/fixtures/psd/*.psd corpus/psd/
+          cp tests/fixtures/images/*.tga corpus/tga/
+          ./build/fuzz/fuzz/fuzz_psd_reader corpus/psd -dict=fuzz/psd.dict -max_len=65536 \
             -max_total_time="$FUZZ_SECONDS" -timeout=10 -rss_limit_mb=2048 \
-            -artifact_prefix=crashes/ -print_final_stats=1
+            -artifact_prefix=crashes/psd- -print_final_stats=1
+          ./build/fuzz/fuzz/fuzz_tga_reader corpus/tga -max_len=65536 \
+            -max_total_time="$FUZZ_SECONDS" -timeout=10 -rss_limit_mb=2048 \
+            -artifact_prefix=crashes/tga- -print_final_stats=1
       - name: Inputs that broke the reader
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: psd-reader-crashes
+          name: file-reader-crashes
           path: native/crashes/

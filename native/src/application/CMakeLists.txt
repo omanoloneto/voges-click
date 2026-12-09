@@ -7,6 +7,8 @@ add_library(click_application STATIC
     picture_history.cpp
     picture_file.h
     picture_history.h
+    save_format.cpp
+    save_format.h
 )
 target_include_directories(click_application PUBLIC ..)
 target_link_libraries(click_application PUBLIC click_domain)

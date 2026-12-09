@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <limits>
@@ -39,6 +40,8 @@ using Planes = std::array<std::optional<std::vector<std::uint8_t>>, 4>;
 
 constexpr std::uint16_t grayscaleMode = 1;
 constexpr std::uint16_t rgbMode = 3;
+// o CMYK só abre achatado, como no 1.x
+constexpr std::uint16_t cmykMode = 4;
 constexpr std::uint16_t maxChannels = 56;
 constexpr int maxLayers = 8'000;
 // camada a mais que isso da figura não faz sentido e estouraria as contas em int
@@ -236,26 +239,63 @@ public:
     // quarto canal ali é uma seleção guardada, não transparência.
     [[nodiscard]] std::expected<RgbaImage, ReadFailure> readMerged()
     {
-        const std::size_t colors = m_header.mode == grayscaleMode ? 1 : 3;
+        const bool cmyk = m_header.mode == cmykMode;
+        const std::size_t colors = colorChannels();
         if (m_header.channels < colors) {
             return Failure(ReadFailure::NotAPicture);
         }
+        // no RGB e no cinza o canal a mais é uma seleção guardada; no CMYK, como
+        // o 1.x a lia pelo pacote image, é transparência
+        const std::size_t wanted = cmyk && m_header.channels > colors ? colors + 1 : colors;
         if (const auto spent = spend(m_header.width, m_header.height); !spent.has_value()) {
             return Failure(spent.error());
         }
+        auto planes = readMergedPlanes(wanted);
+        if (!planes.has_value()) {
+            return Failure(planes.error());
+        }
+        if (cmyk) {
+            return fromCmyk(*planes, m_header.width, m_header.height);
+        }
+        Planes colorsOnly;
+        for (std::size_t channel = 0; channel < colors; ++channel) {
+            colorsOnly.at(channel + 1) = std::move(planes->at(channel));
+        }
+        return assemble(std::move(colorsOnly), m_header.width, m_header.height);
+    }
+
+private:
+    [[nodiscard]] std::size_t sampleBytes() const noexcept { return toSize(m_header.depth / 8); }
+
+    [[nodiscard]] std::size_t colorChannels() const noexcept
+    {
+        switch (m_header.mode) {
+        case grayscaleMode:
+            return 1;
+        case cmykMode:
+            return 4;
+        default:
+            return 3;
+        }
+    }
+
+    // Os primeiros count canais da figura pronta, em amostras de 8 bits.
+    [[nodiscard]] std::expected<std::vector<std::vector<std::uint8_t>>, ReadFailure>
+    readMergedPlanes(std::size_t count)
+    {
         const std::size_t rowBytes = toSize(m_header.width) * sampleBytes();
         const std::size_t height = toSize(m_header.height);
-        Planes planes;
+        std::vector<std::vector<std::uint8_t>> planes;
         switch (m_input.u16()) {
         case 0:
-            for (std::size_t channel = 0; channel < colors; ++channel) {
+            for (std::size_t channel = 0; channel < count; ++channel) {
                 const Bytes raw = m_input.take(rowBytes * height);
                 if (m_input.failed()) {
                     return Failure(ReadFailure::NotAPicture);
                 }
-                planes.at(channel + 1) = toBytes(raw);
+                planes.push_back(toBytes(raw));
             }
-            break;
+            return planes;
         case 1: {
             const std::size_t rows = m_header.channels * height;
             if (!m_input.has(rows * 2)) {
@@ -263,23 +303,42 @@ public:
             }
             std::vector<std::uint16_t> lengths(rows);
             std::ranges::generate(lengths, [this] { return m_input.u16(); });
-            for (std::size_t channel = 0; channel < colors; ++channel) {
-                planes.at(channel + 1) = toBytes(
-                    unpackRows(std::span(lengths).subspan(channel * height, height), rowBytes));
+            for (std::size_t channel = 0; channel < count; ++channel) {
+                planes.push_back(toBytes(
+                    unpackRows(std::span(lengths).subspan(channel * height, height), rowBytes)));
                 if (m_input.failed()) {
                     return Failure(ReadFailure::NotAPicture);
                 }
             }
-            break;
+            return planes;
         }
         default:
             return Failure(ReadFailure::Unsupported);
         }
-        return assemble(std::move(planes), m_header.width, m_header.height);
     }
 
-private:
-    [[nodiscard]] std::size_t sampleBytes() const noexcept { return toSize(m_header.depth / 8); }
+    // A conta do pacote image, que o 1.x usava: o PSD guarda a tinta invertida
+    // (255 é sem tinta), e o preto escurece as três cores.
+    [[nodiscard]] static RgbaImage fromCmyk(
+        const std::vector<std::vector<std::uint8_t>> &planes, int width, int height)
+    {
+        RgbaImage image(width, height);
+        const auto bytes = image.bytes();
+        const auto mixed = [](std::uint8_t stored, std::uint8_t black) {
+            const double ink = (255 - stored) / 255.0;
+            const double darkness = (255 - black) / 255.0;
+            return static_cast<std::uint8_t>(std::lround(255.0 * (1.0 - ink) * (1.0 - darkness)));
+        };
+        for (std::size_t at = 0; at < bytes.size() / domain::bytesPerPixel; ++at) {
+            const std::size_t pixel = at * domain::bytesPerPixel;
+            const std::uint8_t black = planes[3][at];
+            bytes[pixel] = mixed(planes[0][at], black);
+            bytes[pixel + 1] = mixed(planes[1][at], black);
+            bytes[pixel + 2] = mixed(planes[2][at], black);
+            bytes[pixel + 3] = planes.size() > 4 ? planes[4][at] : 255;
+        }
+        return image;
+    }
 
     // Reserva a memória de uma camada de width × height, ou diz que o arquivo
     // pede demais. Ler uma camada usa o dobro disso por um instante: os canais
@@ -548,6 +607,14 @@ private:
     std::uint64_t m_budget;
 };
 
+ReadLoss lossOfMerged(bool flattened, bool simplified)
+{
+    if (flattened) {
+        return ReadLoss::Flattened;
+    }
+    return simplified ? ReadLoss::Simplified : ReadLoss::None;
+}
+
 std::expected<Header, ReadFailure> readHeader(ByteReader &input)
 {
     if (textOf(input.take(4)) != "8BPS") {
@@ -574,7 +641,7 @@ std::expected<Header, ReadFailure> readHeader(ByteReader &input)
         return Failure(ReadFailure::TooLarge);
     }
     if ((header.depth != 8 && header.depth != 16)
-        || (header.mode != rgbMode && header.mode != grayscaleMode)) {
+        || (header.mode != rgbMode && header.mode != grayscaleMode && header.mode != cmykMode)) {
         return Failure(ReadFailure::Unsupported);
     }
     header.width = static_cast<int>(width);
@@ -631,7 +698,9 @@ std::expected<ReadPicture, ReadFailure> readPsd(
         return Failure(ReadFailure::NotAPicture);
     }
     const std::size_t sectionEnd = input.position() + sectionLength;
-    if (sectionLength > 0) {
+    // as camadas de um CMYK não são lidas: ele abre só com a figura pronta
+    const bool flattened = header->mode == cmykMode;
+    if (sectionLength > 0 && !flattened) {
         const std::uint32_t infoLength = input.u32();
         if (!input.has(infoLength)) {
             return Failure(ReadFailure::NotAPicture);
@@ -674,7 +743,7 @@ std::expected<ReadPicture, ReadFailure> readPsd(
     flat.push_back({.id = 1, .name = {}, .pixels = TiledImage::fromImage(*merged)});
     return ReadPicture {
         .document = domain::Document(header->width, header->height, std::move(flat)),
-        .loss = lossy || reader.hasRecords() ? ReadLoss::Simplified : ReadLoss::None};
+        .loss = lossOfMerged(flattened, lossy || reader.hasRecords())};
 }
 
 } // namespace click::infrastructure
