@@ -1,0 +1,5 @@
+zlib 1.3.1, from https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz
+SHA-256 of the archive: 9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
+
+Only the files that inflate needs are here, unchanged: the PSD reader unpacks
+ZIP channels and nothing in the app compresses with zlib.

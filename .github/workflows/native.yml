@@ -7,6 +7,9 @@ on:
     paths: ['native/**', '.github/workflows/native.yml']
   pull_request:
     paths: ['native/**', '.github/workflows/native.yml']
+  # toda noite, uma hora de fuzzing no que está na main
+  schedule:
+    - cron: '17 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +34,7 @@ defaults:
 jobs:
   build:
     name: ${{ matrix.name }}
+    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
     # download de ferramenta que trava não pode segurar a fila por horas
     timeout-minutes: 20
@@ -49,7 +53,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build libgl1-mesa-dev \
-            libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1
+            libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1 zlib1g-dev
 
       - name: Build tools (macOS)
         if: runner.os == 'macOS'
@@ -60,8 +64,13 @@ jobs:
         run: |
           python3 -m pip install --user --break-system-packages "aqtinstall==$AQT_VERSION"
           python3 -m aqt install-qt ${{ matrix.host }} desktop "$QT_VERSION" ${{ matrix.arch }} \
-            --outputdir "$RUNNER_TEMP/qt"
+            -m qtimageformats --outputdir "$RUNNER_TEMP/qt"
           echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/qt/$QT_VERSION/${{ matrix.dir }}" >> "$GITHUB_ENV"
+
+      # o TIFF do Qt oficial para Linux pede a libtiff.so.5, que o Ubuntu 24.04 não tem
+      - name: Image formats with their own libraries (Linux)
+        if: runner.os == 'Linux'
+        run: ci/qt-image-formats.sh "$CMAKE_PREFIX_PATH" "$QT_VERSION"
 
       - name: Build and test
         if: runner.os != 'Windows'
@@ -89,24 +98,30 @@ jobs:
 
   sanitizers:
     name: Sanitizers
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     # download de ferramenta que trava não pode segurar a fila por horas
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # o Clang 18 do Ubuntu 24.04 não liga o <expected> do libstdc++; o 19 liga
       - name: Build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build clang libgl1-mesa-dev \
-            libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1
+          sudo apt-get install -y --no-install-recommends ninja-build clang-19 libclang-rt-19-dev \
+            libgl1-mesa-dev libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1 zlib1g-dev
       - name: Qt
         run: |
           python3 -m pip install --user --break-system-packages "aqtinstall==$AQT_VERSION"
           python3 -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 --outputdir "$RUNNER_TEMP/qt"
           echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/qt/$QT_VERSION/gcc_64" >> "$GITHUB_ENV"
+      # o TIFF do Qt oficial para Linux pede a libtiff.so.5, que o Ubuntu 24.04 não tem
+      - name: Image formats with their own libraries
+        run: ci/qt-image-formats.sh "$CMAKE_PREFIX_PATH" "$QT_VERSION"
       - name: Build and test with AddressSanitizer and UndefinedBehaviorSanitizer
         env:
-          CXX: clang++
+          CC: clang-19
+          CXX: clang++-19
         run: |
           cmake --preset asan
           cmake --build --preset asan
@@ -114,23 +129,31 @@ jobs:
 
   checks:
     name: Format, clang-tidy, clazy and translations
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
+    # o clazy do Ubuntu 24.04 é do LLVM 15 e não lê C++23; o do 26.04 é do LLVM 21
+    container: ubuntu:26.04
     # download de ferramenta que trava não pode segurar a fila por horas
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      # o git vem antes do checkout, para ele trazer o repositório e não só os arquivos
       - name: Tools
+        working-directory: /
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build clang clazy libgl1-mesa-dev \
-            libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1
-          python3 -m pip install --user --break-system-packages "aqtinstall==$AQT_VERSION" \
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates cmake ninja-build g++ clang clazy \
+            python3-pip libgl1-mesa-dev libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1 libglib2.0-0t64
+          python3 -m pip install --break-system-packages "aqtinstall==$AQT_VERSION" \
             "clang-format==$CLANG_FORMAT_VERSION" "clang-tidy==$CLANG_TIDY_VERSION"
-          python3 -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 --outputdir "$RUNNER_TEMP/qt"
+          python3 -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -m qtimageformats \
+            --outputdir "$RUNNER_TEMP/qt"
           echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/qt/$QT_VERSION/gcc_64" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Format
-        run: git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' 'benchmarks/*.cpp' | xargs clang-format --dry-run --Werror
+        run: git ls-files 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' 'benchmarks/*.cpp' 'fuzz/*.cpp' | xargs clang-format --dry-run --Werror
 
       - name: Translations are complete
         run: |
@@ -142,6 +165,7 @@ jobs:
       # o banco de comandos e os arquivos do moc saem de um build de verdade
       - name: Build for the analysis
         env:
+          CC: clang
           CXX: clang++
         run: |
           cmake --preset debug
@@ -162,4 +186,52 @@ jobs:
           git ls-files 'src/ui/*.cpp' 'src/infrastructure/*.cpp' \
             | xargs clazy-standalone -p build/debug --checks=level1 --header-filter='.*/native/src/.*' \
             2>&1 | tee clazy.log
-          ! grep -q 'warning:' clazy.log
+          # um arquivo que o clazy não consegue ler também é falha, não silêncio
+          ! grep -qE 'warning:|error:' clazy.log
+
+  fuzz:
+    name: Fuzz the file readers
+    runs-on: ubuntu-24.04
+    # dois minutos por leitor em cada pull request; uma hora por leitor à noite
+    timeout-minutes: ${{ github.event_name == 'schedule' && 140 || 20 }}
+    env:
+      FUZZ_SECONDS: ${{ github.event_name == 'schedule' && 3600 || 120 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build clang-19 libclang-rt-19-dev \
+            libgl1-mesa-dev libxkbcommon-dev libfontconfig1 libdbus-1-3 libegl1
+          python3 -m pip install --user --break-system-packages "aqtinstall==$AQT_VERSION"
+          python3 -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -m qtimageformats \
+            --outputdir "$RUNNER_TEMP/qt"
+          echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/qt/$QT_VERSION/gcc_64" >> "$GITHUB_ENV"
+      - name: Build
+        env:
+          CC: clang-19
+          CXX: clang++-19
+        run: |
+          cmake --preset fuzz
+          cmake --build --preset fuzz
+      # os arquivos de teste são o ponto de partida; o que quebrar fica em crashes/
+      - name: Fuzz
+        run: |
+          mkdir -p crashes
+          for reader in psd tga; do
+            mkdir -p "corpus/$reader"
+          done
+          cp tests/fixtures/psd/*.psd corpus/psd/
+          cp tests/fixtures/images/*.tga corpus/tga/
+          ./build/fuzz/fuzz/fuzz_psd_reader corpus/psd -dict=fuzz/psd.dict -max_len=65536 \
+            -max_total_time="$FUZZ_SECONDS" -timeout=10 -rss_limit_mb=2048 \
+            -artifact_prefix=crashes/psd- -print_final_stats=1
+          ./build/fuzz/fuzz/fuzz_tga_reader corpus/tga -max_len=65536 \
+            -max_total_time="$FUZZ_SECONDS" -timeout=10 -rss_limit_mb=2048 \
+            -artifact_prefix=crashes/tga- -print_final_stats=1
+      - name: Inputs that broke the reader
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: file-reader-crashes
+          path: native/crashes/
