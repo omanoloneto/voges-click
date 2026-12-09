@@ -135,10 +135,17 @@ private Q_SLOTS:
 
     void aPsdOfAKindNotReadIsUnsupported()
     {
-        Bytes cmyk = writePsd(flat(imageOf(1, 1, {1, 2, 3, 255})));
-        // o modo de cor fica no byte 25 do cabeçalho; 4 é CMYK
-        cmyk[25] = 4;
-        QCOMPARE(ImageFileReader().read(cmyk).error(), ReadFailure::Unsupported);
+        Bytes lab = writePsd(flat(imageOf(1, 1, {1, 2, 3, 255})));
+        // o modo de cor fica no byte 25 do cabeçalho; 9 é Lab
+        lab[25] = 9;
+        QCOMPARE(ImageFileReader().read(lab).error(), ReadFailure::Unsupported);
+    }
+
+    void aCmykPsdOpensFlattened()
+    {
+        const auto read = ImageFileReader().read(fixture(u"/psd/handmade_cmyk8.psd"_s));
+        QVERIFY(read.has_value());
+        QCOMPARE(read->loss, ReadLoss::Flattened);
     }
 
     void whatIsNotAPictureIsRefused()

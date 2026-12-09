@@ -262,9 +262,9 @@ private Q_SLOTS:
         psb[5] = 2;
         QCOMPARE(readPsd(psb).error(), ReadFailure::Unsupported);
 
-        Bytes cmyk = writePsd(sample());
-        cmyk[25] = 4;
-        QCOMPARE(readPsd(cmyk).error(), ReadFailure::Unsupported);
+        Bytes lab = writePsd(sample());
+        lab[25] = 9;
+        QCOMPARE(readPsd(lab).error(), ReadFailure::Unsupported);
 
         Bytes deep = writePsd(sample());
         deep[23] = 32;
@@ -300,6 +300,42 @@ private Q_SLOTS:
         QCOMPARE(read->document.height(), 8);
         QCOMPARE(read->document.layers().size(), std::size_t {1});
         QVERIFY(pixelsOf(read->document.layers().front()) == fixture(pixels.toUtf8().constData()));
+    }
+
+    // O 1.x abria CMYK achatado pelo pacote image; os pixels são os que ele mostrava.
+    void cmykOpensFlattenedAs1xShowedIt_data()
+    {
+        QTest::addColumn<QString>("file");
+        QTest::addColumn<QString>("pixels");
+        QTest::newRow("8 bits") << u"handmade_cmyk8.psd"_s << u"handmade_cmyk8_by_1x.rgba"_s;
+        QTest::newRow("8 bits, RLE")
+            << u"handmade_cmyk8_rle.psd"_s << u"handmade_cmyk8_rle_by_1x.rgba"_s;
+        QTest::newRow("16 bits") << u"handmade_cmyk16.psd"_s << u"handmade_cmyk16_by_1x.rgba"_s;
+    }
+
+    void cmykOpensFlattenedAs1xShowedIt()
+    {
+        QFETCH(QString, file);
+        QFETCH(QString, pixels);
+        const auto read = readPsd(fixture(file.toUtf8().constData()));
+        QVERIFY(read.has_value());
+        QCOMPARE(read->loss, ReadLoss::Flattened);
+        QCOMPARE(read->document.layers().size(), std::size_t {1});
+        QVERIFY(pixelsOf(read->document.layers().front()) == fixture(pixels.toUtf8().constData()));
+    }
+
+    // O pacote image do 1.x quebrava num CMYK com transparência; aqui o quinto canal é o alfa.
+    void cmykWithAFifthChannelHasTransparency()
+    {
+        const auto read = readPsd(fixture("handmade_cmyk8_alpha.psd"));
+        QVERIFY(read.has_value());
+        const Bytes shown = pixelsOf(read->document.layers().front());
+        Bytes expected = fixture("handmade_cmyk8_by_1x.rgba");
+        QCOMPARE(shown.size(), expected.size());
+        for (std::size_t pixel = 0; pixel < expected.size() / 4; ++pixel) {
+            expected[pixel * 4 + 3] = pixel % 12 < 6 ? 255 : 128;
+        }
+        QVERIFY(shown == expected);
     }
 
     void layersOfImageMagickKeepTheirNamesAndPlaces()
