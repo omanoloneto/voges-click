@@ -79,6 +79,10 @@ click_add_test(tst_image_files
     SOURCES infrastructure/tst_image_files.cpp
     LIBRARIES click_infrastructure)
 
+click_add_test(tst_real_psd
+    SOURCES infrastructure/tst_real_psd.cpp
+    LIBRARIES click_infrastructure)
+
 click_add_test(tst_tga
     SOURCES infrastructure/tst_tga.cpp
     LIBRARIES click_infrastructure)
