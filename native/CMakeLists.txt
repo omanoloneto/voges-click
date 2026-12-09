@@ -34,3 +34,8 @@ if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 add_subdirectory(benchmarks)
+
+option(CLICK_FUZZ "Alvos do libFuzzer; só pelo preset fuzz" OFF)
+if(CLICK_FUZZ)
+    add_subdirectory(fuzz)
+endif()

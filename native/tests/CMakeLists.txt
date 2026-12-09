@@ -63,12 +63,28 @@ click_add_test(tst_picture_history
     SOURCES application/tst_picture_history.cpp
     LIBRARIES click_application)
 
+click_add_test(tst_save_format
+    SOURCES application/tst_save_format.cpp
+    LIBRARIES click_application)
+
 click_add_test(tst_settings_language_store
     SOURCES infrastructure/tst_settings_language_store.cpp
     LIBRARIES click_infrastructure)
 
 click_add_test(tst_psd
     SOURCES infrastructure/tst_psd.cpp
+    LIBRARIES click_infrastructure)
+
+click_add_test(tst_image_files
+    SOURCES infrastructure/tst_image_files.cpp
+    LIBRARIES click_infrastructure)
+
+click_add_test(tst_real_psd
+    SOURCES infrastructure/tst_real_psd.cpp
+    LIBRARIES click_infrastructure)
+
+click_add_test(tst_tga
+    SOURCES infrastructure/tst_tga.cpp
     LIBRARIES click_infrastructure)
 
 click_add_test(tst_main_window
