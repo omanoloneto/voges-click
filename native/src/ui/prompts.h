@@ -2,6 +2,7 @@
 
 #include "application/save_format.h"
 
+#include <QSize>
 #include <QString>
 
 #include <cstdint>
@@ -33,6 +34,8 @@ public:
     [[nodiscard]] virtual std::optional<ChosenFile> chooseSaveFile(
         QWidget *parent, const QString &suggestedName, application::SaveFormat format) = 0;
     virtual void warn(QWidget *parent, const QString &title, const QString &message) = 0;
+    // O tamanho de uma figura nova, começando em initial; vazio quando a pessoa desistiu.
+    [[nodiscard]] virtual std::optional<QSize> askPictureSize(QWidget *parent, QSize initial) = 0;
     // O nome novo de uma camada; vazio quando a pessoa desistiu.
     [[nodiscard]] virtual std::optional<QString> askLayerName(
         QWidget *parent, const QString &current) = 0;

@@ -25,12 +25,12 @@ double nextSize(double size, int direction)
 
 } // namespace
 
-PictureEditor::PictureEditor(
-    CanvasView &canvas, application::Workers &workers, domain::Document picture, QObject *parent)
+PictureEditor::PictureEditor(CanvasView &canvas, application::Workers &workers,
+    application::PictureHistory &picture, QObject *parent)
     : QObject(parent)
     , m_canvas(canvas)
     , m_workers(workers)
-    , m_history(std::make_unique<application::PictureHistory>(std::move(picture)))
+    , m_history(&picture)
     , m_pen {.kind = domain::PenKind::Brush,
           .color = {.r = 0, .g = 0, .b = 0, .a = 255},
           .width = 12,
@@ -42,10 +42,10 @@ PictureEditor::PictureEditor(
     m_canvas.showPicture(m_history->picture());
 }
 
-void PictureEditor::open(domain::Document picture)
+void PictureEditor::show(application::PictureHistory &picture)
 {
     cancelStroke();
-    m_history->replace(std::move(picture));
+    m_history = &picture;
     m_canvas.showPicture(m_history->picture());
     Q_EMIT historyChanged();
 }
@@ -125,15 +125,6 @@ void PictureEditor::redo()
     cancelStroke();
     m_history->redo();
     showChange();
-}
-
-void PictureEditor::markSaved(std::uint64_t revision)
-{
-    if (revision != m_history->revision()) {
-        return;
-    }
-    m_history->markSaved();
-    Q_EMIT historyChanged();
 }
 
 void PictureEditor::showChange()

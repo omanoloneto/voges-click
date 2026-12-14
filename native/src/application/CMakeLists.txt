@@ -6,6 +6,8 @@ add_library(click_application STATIC
     language_store.h
     layer_commands.cpp
     layer_commands.h
+    open_pictures.cpp
+    open_pictures.h
     paint_stroke.cpp
     paint_stroke.h
     picture_history.cpp

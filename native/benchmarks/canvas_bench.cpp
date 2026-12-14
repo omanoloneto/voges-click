@@ -115,6 +115,13 @@ public:
         static_cast<void>(message);
     }
 
+    [[nodiscard]] std::optional<QSize> askPictureSize(QWidget *parent, QSize initial) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(initial);
+        return std::nullopt;
+    }
+
     [[nodiscard]] std::optional<QString> askLayerName(
         QWidget *parent, const QString &current) override
     {
@@ -433,7 +440,7 @@ int run(int argc, char **argv)
         window.height(), window.devicePixelRatio(), picture.layers().size(), groups.size())
             .c_str());
     bench.step("open the picture", [&] {
-        bench.editor().open(picture);
+        window.openPicture(picture);
         bench.settle();
     });
     bench.centerOn(middle);

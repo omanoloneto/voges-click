@@ -23,6 +23,18 @@
         <source>Name:</source>
         <translation>Nombre:</translation>
     </message>
+    <message>
+        <source>New picture</source>
+        <translation>Nueva imagen</translation>
+    </message>
+    <message>
+        <source>Width:</source>
+        <translation>Ancho:</translation>
+    </message>
+    <message>
+        <source>Height:</source>
+        <translation>Alto:</translation>
+    </message>
 </context>
 <context>
     <name>click::ui::LayersPanel</name>
@@ -122,8 +134,24 @@
         <translation>&amp;Archivo</translation>
     </message>
     <message>
+        <source>&amp;New…</source>
+        <translation>&amp;Nuevo…</translation>
+    </message>
+    <message>
         <source>&amp;Open…</source>
         <translation>&amp;Abrir…</translation>
+    </message>
+    <message>
+        <source>&amp;Close</source>
+        <translation>Ce&amp;rrar</translation>
+    </message>
+    <message>
+        <source>Ne&amp;xt picture</source>
+        <translation>Imagen &amp;siguiente</translation>
+    </message>
+    <message>
+        <source>Pre&amp;vious picture</source>
+        <translation>Imagen a&amp;nterior</translation>
     </message>
     <message>
         <source>&amp;Save</source>

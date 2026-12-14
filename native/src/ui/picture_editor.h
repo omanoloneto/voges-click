@@ -8,9 +8,7 @@
 #include <QObject>
 #include <QPointF>
 
-#include <cstdint>
 #include <functional>
-#include <memory>
 #include <optional>
 
 namespace click::ui {
@@ -27,14 +25,15 @@ public:
     static constexpr double minSize = 1;
     static constexpr double maxSize = 1000;
 
-    // canvas e workers são de quem chama e precisam viver mais que o editor.
-    PictureEditor(CanvasView &canvas, application::Workers &workers, domain::Document picture,
-        QObject *parent = nullptr);
+    // canvas, workers e picture são de quem chama; canvas e workers precisam viver mais que o
+    // editor, e picture até a próxima chamada de show.
+    PictureEditor(CanvasView &canvas, application::Workers &workers,
+        application::PictureHistory &picture, QObject *parent = nullptr);
 
     [[nodiscard]] const domain::Document &picture() const noexcept { return m_history->picture(); }
     [[nodiscard]] const application::PictureHistory &history() const noexcept { return *m_history; }
-    // Figura nova ou aberta: o histórico da anterior vai embora.
-    void open(domain::Document picture);
+    // Outra figura na frente; o traço pela metade na anterior some.
+    void show(application::PictureHistory &picture);
 
     // Id que não é de nenhuma camada é ignorado.
     void setActiveLayer(int id);
@@ -57,9 +56,6 @@ public:
     void redo();
 
     [[nodiscard]] bool isDirty() const noexcept { return m_history->isDirty(); }
-    [[nodiscard]] std::uint64_t revision() const noexcept { return m_history->revision(); }
-    // O arquivo gravado tem a figura dessa revisão: se ela mudou desde então, continua por salvar.
-    void markSaved(std::uint64_t revision);
 
 Q_SIGNALS:
     // a figura, o histórico ou a camada ativa mudou
@@ -75,7 +71,7 @@ private:
 
     CanvasView &m_canvas;
     application::Workers &m_workers;
-    std::unique_ptr<application::PictureHistory> m_history;
+    application::PictureHistory *m_history;
     std::optional<application::PaintStroke> m_stroke;
     domain::Pen m_pen;
 };

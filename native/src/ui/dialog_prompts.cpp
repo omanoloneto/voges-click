@@ -1,10 +1,16 @@
 #include "ui/dialog_prompts.h"
 
+#include "domain/picture_limits.h"
+
 #include <QCoreApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QSpinBox>
 #include <QStringList>
 
 using namespace Qt::StringLiterals;
@@ -88,6 +94,32 @@ std::optional<QString> DialogPrompts::askLayerName(QWidget *parent, const QStrin
         return std::nullopt;
     }
     return name;
+}
+
+std::optional<QSize> DialogPrompts::askPictureSize(QWidget *parent, QSize initial)
+{
+    QDialog dialog(parent);
+    dialog.setWindowTitle(QCoreApplication::translate("Prompts", "New picture"));
+    const auto side = [&dialog](int value) {
+        auto *box = new QSpinBox(&dialog);
+        box->setRange(1, domain::maxPictureSide);
+        box->setValue(value);
+        box->setSuffix(u" px"_s);
+        return box;
+    };
+    QSpinBox *width = side(initial.width());
+    QSpinBox *height = side(initial.height());
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    auto *form = new QFormLayout(&dialog);
+    form->addRow(QCoreApplication::translate("Prompts", "Width:"), width);
+    form->addRow(QCoreApplication::translate("Prompts", "Height:"), height);
+    form->addRow(buttons);
+    if (dialog.exec() != QDialog::Accepted) {
+        return std::nullopt;
+    }
+    return QSize(width->value(), height->value());
 }
 
 } // namespace click::ui

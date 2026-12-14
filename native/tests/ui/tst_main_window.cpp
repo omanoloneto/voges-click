@@ -15,6 +15,7 @@
 #include <QSignalSpy>
 #include <QSlider>
 #include <QStatusBar>
+#include <QTabBar>
 #include <QTest>
 
 #include <string>
@@ -316,16 +317,144 @@ private Q_SLOTS:
         QVERIFY(!window.isVisible());
     }
 
-    void openingOverChangesAsksFirst()
+    void aFileOpensInANewTabAndThePictureWithChangesStays()
     {
         World world;
         world.reader.answer = ReadPicture {.document = flatPicture(), .loss = ReadLoss::None};
         MainWindow window(world.services());
         window.editor().setActiveLayerOpacity(0.5);
 
+        QSignalSpy opened(&window, &MainWindow::fileOpened);
         window.openFile(u"/pictures/photo.png"_s);
-        QCOMPARE(world.prompts.askedToSave, QStringList {u"Untitled"_s});
+        QVERIFY(opened.wait());
+
+        QVERIFY(world.prompts.askedToSave.isEmpty());
+        QCOMPARE(window.pictures().count(), std::size_t {2});
+        QCOMPARE(window.pictures().activeIndex(), std::size_t {1});
+        QCOMPARE(tabNames(window), (QStringList {u"Untitled •"_s, u"photo.png"_s}));
+    }
+
+    void aFileTakesThePlaceOfTheUntouchedStartPicture()
+    {
+        World world;
+        world.reader.answer = ReadPicture {.document = flatPicture(), .loss = ReadLoss::None};
+        MainWindow window(world.services());
+        QSignalSpy opened(&window, &MainWindow::fileOpened);
+        window.openFile(u"/pictures/photo.png"_s);
+        QVERIFY(opened.wait());
+        QCOMPARE(window.pictures().count(), std::size_t {1});
+        QCOMPARE(window.editor().picture().width(), 30);
+    }
+
+    void aFileAlreadyOpenComesToTheFront()
+    {
+        World world;
+        world.reader.answer = ReadPicture {.document = flatPicture(), .loss = ReadLoss::None};
+        world.prompts.sizeAnswer = QSize(10, 10);
+        MainWindow window(world.services());
+        QSignalSpy opened(&window, &MainWindow::fileOpened);
+        window.openFile(u"/pictures/photo.png"_s);
+        QVERIFY(opened.wait());
+        action(window, u"newAction"_s)->trigger();
+        world.reader.asked.reset();
+
+        window.openFile(u"/pictures/photo.png"_s);
+
+        QCOMPARE(opened.size(), 2);
         QCOMPARE(world.reader.asked, std::nullopt);
+        QCOMPARE(window.pictures().count(), std::size_t {2});
+        QCOMPARE(window.pictures().activeIndex(), std::size_t {0});
+    }
+
+    void newAsksTheSizeAndOpensAWhitePictureInANewTab()
+    {
+        World world;
+        world.prompts.sizeAnswer = QSize(640, 480);
+        MainWindow window(world.services());
+        action(window, u"newAction"_s)->trigger();
+
+        QCOMPARE(world.prompts.askedSize, std::optional {QSize(1920, 1080)});
+        QCOMPARE(window.pictures().count(), std::size_t {2});
+        QCOMPARE(window.editor().picture().width(), 640);
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(0, 0),
+            (click::domain::Rgba {.r = 255, .g = 255, .b = 255, .a = 255}));
+    }
+
+    void eachPictureKeepsItsHistoryAndItsZoom()
+    {
+        World world;
+        world.prompts.sizeAnswer = QSize(100, 100);
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.editor().setActiveLayerOpacity(0.5);
+        window.canvas().setZoom(2);
+
+        action(window, u"newAction"_s)->trigger();
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
+        QVERIFY(window.canvas().zoom() != 2);
+
+        action(window, u"previousPictureAction"_s)->trigger();
+        QCOMPARE(window.pictures().activeIndex(), std::size_t {0});
+        QVERIFY(action(window, u"undoAction"_s)->isEnabled());
+        QCOMPARE(window.canvas().zoom(), 2.0);
+
+        action(window, u"nextPictureAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().width(), 100);
+    }
+
+    void choosingATabShowsItsPicture()
+    {
+        World world;
+        world.prompts.sizeAnswer = QSize(100, 100);
+        MainWindow window(world.services());
+        action(window, u"newAction"_s)->trigger();
+        tabs(window)->setCurrentIndex(0);
+        QCOMPARE(window.editor().picture().width(), 1920);
+    }
+
+    void closingAPictureWithChangesAsksAndTheLastLeavesABlankOne()
+    {
+        World world;
+        world.prompts.unsavedAnswer = UnsavedChoice::Discard;
+        MainWindow window(world.services());
+        window.editor().setActiveLayerOpacity(0.5);
+
+        action(window, u"closeAction"_s)->trigger();
+
+        QCOMPARE(world.prompts.askedToSave, QStringList {u"Untitled"_s});
+        QCOMPARE(window.pictures().count(), std::size_t {1});
+        QVERIFY(window.pictures().active().isUntouched());
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
+    }
+
+    void closingATabCanBeCancelled()
+    {
+        World world;
+        world.prompts.sizeAnswer = QSize(10, 10);
+        MainWindow window(world.services());
+        action(window, u"newAction"_s)->trigger();
+        window.editor().setActiveLayerOpacity(0.5);
+
+        Q_EMIT tabs(window)->tabCloseRequested(1);
+
+        QCOMPARE(world.prompts.askedToSave.size(), 1);
+        QCOMPARE(window.pictures().count(), std::size_t {2});
+    }
+
+    void closingTheWindowAsksAboutEachPictureWithChanges()
+    {
+        World world;
+        world.prompts.sizeAnswer = QSize(10, 10);
+        world.prompts.unsavedAnswer = UnsavedChoice::Discard;
+        MainWindow window(world.services());
+        window.show();
+        window.editor().setActiveLayerOpacity(0.5);
+        action(window, u"newAction"_s)->trigger();
+        action(window, u"newAction"_s)->trigger();
+        window.editor().setActiveLayerOpacity(0.5);
+
+        QVERIFY(window.close());
+        QCOMPARE(world.prompts.askedToSave, (QStringList {u"Untitled"_s, u"Untitled"_s}));
     }
 
     void aPsdThatDidNotOpenWholeAsksForANewFile()
@@ -458,6 +587,20 @@ private:
     static QAction *action(const MainWindow &window, const QString &name)
     {
         return window.findChild<QAction *>(name);
+    }
+
+    static QTabBar *tabs(const MainWindow &window)
+    {
+        return window.findChild<QTabBar *>(u"pictureTabs"_s);
+    }
+
+    static QStringList tabNames(const MainWindow &window)
+    {
+        QStringList names;
+        for (int index = 0; index < tabs(window)->count(); ++index) {
+            names << tabs(window)->tabText(index);
+        }
+        return names;
     }
 
     static QListWidget *list(const MainWindow &window)
