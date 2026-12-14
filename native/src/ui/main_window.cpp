@@ -5,22 +5,24 @@
 #include "ui/canvas_view.h"
 #include "ui/interface_translator.h"
 #include "ui/picture_editor.h"
+#include "ui/prompts.h"
 
 #include <QAction>
 #include <QActionGroup>
+#include <QCloseEvent>
 #include <QEvent>
 #include <QFileDialog>
-#include <QFileInfo>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
-#include <QMessageBox>
 #include <QStatusBar>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <cmath>
 #include <exception>
 #include <new>
+#include <string>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -68,6 +70,37 @@ std::expected<application::ReadPicture, application::ReadFailure> readSafely(
     }
 }
 
+// Gravar numa thread de trabalho, pelo mesmo motivo.
+std::expected<void, application::WriteFailure> writeSafely(const application::PictureWriter &writer,
+    const domain::Document &picture, const application::SaveLocation &location)
+{
+    try {
+        return writer.writeFile(picture, location.format, location.path);
+    } catch (const std::exception &) {
+        return std::unexpected(application::WriteFailure::CouldNotEncode);
+    }
+}
+
+QString qStringOf(std::string_view text)
+{
+    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+QString labelOf(application::SaveFormat format)
+{
+    switch (format) {
+    case application::SaveFormat::Psd:
+        return u"PSD"_s;
+    case application::SaveFormat::Png:
+        return u"PNG"_s;
+    case application::SaveFormat::Jpeg:
+        return u"JPEG"_s;
+    case application::SaveFormat::Bmp:
+        return u"BMP"_s;
+    }
+    return {};
+}
+
 QAction *menuAction(QMenu *menu, const QString &name, const QList<QKeySequence> &keys)
 {
     QAction *action = menu->addAction(QString());
@@ -78,12 +111,13 @@ QAction *menuAction(QMenu *menu, const QString &name, const QList<QKeySequence> 
 
 } // namespace
 
-MainWindow::MainWindow(application::LanguageChoice &languages, InterfaceTranslator &translator,
-    const application::PictureReader &reader, application::Workers &workers, QWidget *parent)
+MainWindow::MainWindow(const Services &services, QWidget *parent)
     : QMainWindow(parent)
-    , m_languages(languages)
-    , m_translator(translator)
-    , m_reader(reader)
+    , m_languages(services.languages)
+    , m_translator(services.translator)
+    , m_reader(services.reader)
+    , m_writer(services.writer)
+    , m_prompts(services.prompts)
     , m_canvas(new CanvasView(this))
     , m_status(new QLabel(this))
 {
@@ -92,7 +126,7 @@ MainWindow::MainWindow(application::LanguageChoice &languages, InterfaceTranslat
     // o nome da camada da folha em branco já sai no idioma escolhido
     m_translator.apply(m_languages.current());
     setCentralWidget(m_canvas);
-    m_editor = new PictureEditor(*m_canvas, workers, blankPicture(tr("Background")), this);
+    m_editor = new PictureEditor(*m_canvas, services.workers, blankPicture(tr("Background")), this);
     statusBar()->addPermanentWidget(m_status);
     buildMenus();
     buildEditMenus();
@@ -112,6 +146,35 @@ void MainWindow::changeEvent(QEvent *event)
     QMainWindow::changeEvent(event);
 }
 
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    const bool saving = m_saving != nullptr && m_saving->isRunning();
+    if (m_closing || (!saving && !m_editor->isDirty())) {
+        event->accept();
+        return;
+    }
+    // o arquivo pela metade não pode ficar para trás: fecha depois de gravar
+    event->ignore();
+    if (saving) {
+        return;
+    }
+    switch (m_prompts.askToSave(this, pictureName())) {
+    case UnsavedChoice::Save:
+        save([this](bool saved) {
+            if (saved) {
+                m_closing = true;
+                close();
+            }
+        });
+        break;
+    case UnsavedChoice::Discard:
+        event->accept();
+        break;
+    case UnsavedChoice::Cancel:
+        break;
+    }
+}
+
 void MainWindow::buildMenus()
 {
     m_fileMenu = menuBar()->addMenu(QString());
@@ -119,6 +182,12 @@ void MainWindow::buildMenus()
     m_openAction =
         menuAction(m_fileMenu, u"openAction"_s, QKeySequence::keyBindings(QKeySequence::Open));
     connect(m_openAction, &QAction::triggered, this, &MainWindow::chooseFile);
+    m_saveAction =
+        menuAction(m_fileMenu, u"saveAction"_s, QKeySequence::keyBindings(QKeySequence::Save));
+    m_saveAsAction =
+        menuAction(m_fileMenu, u"saveAsAction"_s, {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S)});
+    connect(m_saveAction, &QAction::triggered, this, [this] { save(); });
+    connect(m_saveAsAction, &QAction::triggered, this, [this] { saveAs(); });
     m_fileMenu->addSeparator();
     m_languageMenu = m_fileMenu->addMenu(QString());
     m_languageMenu->setObjectName(u"languageMenu"_s);
@@ -210,9 +279,10 @@ void MainWindow::buildEditMenus()
 
 void MainWindow::retranslate()
 {
-    setWindowTitle(u"Voges Click"_s);
     m_fileMenu->setTitle(tr("&File"));
     m_openAction->setText(tr("&Open…"));
+    m_saveAction->setText(tr("&Save"));
+    m_saveAsAction->setText(tr("Save &as…"));
     m_languageMenu->setTitle(tr("&Language"));
     m_systemLanguageAction->setText(tr("&System language"));
     m_quitAction->setText(tr("&Quit"));
@@ -233,6 +303,12 @@ void MainWindow::retranslate()
     m_softerAction->setText(tr("S&ofter brush"));
     m_harderAction->setText(tr("&Harder brush"));
     showStatus();
+    refreshHistory();
+}
+
+QString MainWindow::pictureName() const
+{
+    return m_source.name.empty() ? tr("Untitled") : qStringOf(m_source.name);
 }
 
 void MainWindow::showStatus()
@@ -248,6 +324,9 @@ void MainWindow::refreshHistory()
 {
     m_undoAction->setEnabled(m_editor->canUndo());
     m_redoAction->setEnabled(m_editor->canRedo());
+    // o [*] vira a marca de não salvo do sistema, como o ponto no botão de fechar do macOS
+    setWindowTitle(pictureName() + u"[*] — Voges Click"_s);
+    setWindowModified(m_editor->isDirty());
 }
 
 void MainWindow::chooseFile()
@@ -265,6 +344,14 @@ void MainWindow::chooseFile()
 }
 
 void MainWindow::openFile(const QString &path)
+{
+    if (m_opening != nullptr && m_opening->isRunning()) {
+        return;
+    }
+    confirmDiscard([this, path] { startOpening(path); });
+}
+
+void MainWindow::startOpening(const QString &path)
 {
     if (m_opening != nullptr && m_opening->isRunning()) {
         return;
@@ -302,13 +389,125 @@ void MainWindow::showOpened(const QString &path, const Opened &opened)
             why = tr("The file could not be read.");
             break;
         }
-        QMessageBox::warning(this, tr("Open picture"), why);
+        m_prompts.warn(this, tr("Open picture"), why);
         Q_EMIT fileOpened(false);
         return;
     }
+    m_source = application::openedFrom(std::filesystem::path(path.toStdU16String()), opened->loss);
     m_editor->open(opened->document);
-    setWindowTitle(QFileInfo(path).fileName() + u" — Voges Click"_s);
+    switch (opened->loss) {
+    case application::ReadLoss::None:
+        break;
+    case application::ReadLoss::Simplified:
+        statusBar()->showMessage(tr("Some things in this PSD (groups, masks, effects or editable "
+                                    "text) were simplified. Save keeps the original untouched and "
+                                    "asks for a new file."));
+        break;
+    case application::ReadLoss::Flattened:
+        statusBar()->showMessage(tr("This kind of PSD opens as a single layer. Save keeps the "
+                                    "original untouched and asks for a new file."));
+        break;
+    }
     Q_EMIT fileOpened(true);
+}
+
+void MainWindow::confirmDiscard(const std::function<void()> &proceed)
+{
+    if (!m_editor->isDirty()) {
+        proceed();
+        return;
+    }
+    switch (m_prompts.askToSave(this, pictureName())) {
+    case UnsavedChoice::Save:
+        save([proceed](bool saved) {
+            if (saved) {
+                proceed();
+            }
+        });
+        break;
+    case UnsavedChoice::Discard:
+        proceed();
+        break;
+    case UnsavedChoice::Cancel:
+        break;
+    }
+}
+
+void MainWindow::save(const std::function<void(bool)> &then)
+{
+    const auto path = application::savePathOf(m_source, m_editor->picture());
+    if (!path.has_value()) {
+        saveAs(then);
+        return;
+    }
+    write({.path = *path, .format = m_source.format}, then);
+}
+
+void MainWindow::saveAs(const std::function<void(bool)> &then)
+{
+    const application::SaveFormat format =
+        application::saveAsFormatOf(m_source, m_editor->picture());
+    const std::string untitled = tr("Untitled").toStdString();
+    const auto chosen = m_prompts.chooseSaveFile(
+        this, qStringOf(application::suggestedFileName(m_source, format, untitled)), format);
+    if (!chosen.has_value()) {
+        if (then) {
+            then(false);
+        }
+        return;
+    }
+    write(application::locate(std::filesystem::path(chosen->path.toStdU16String()), chosen->format),
+        then);
+}
+
+void MainWindow::write(const application::SaveLocation &location, std::function<void(bool)> then)
+{
+    if (m_saving != nullptr && m_saving->isRunning()) {
+        if (then) {
+            then(false);
+        }
+        return;
+    }
+    if (m_saving == nullptr) {
+        m_saving = new QFutureWatcher<Written>(this);
+        connect(m_saving, &QFutureWatcher<Written>::finished, this,
+            [this] { showWritten(m_saving->result()); });
+    }
+    const domain::Document picture = m_editor->picture();
+    m_savingRevision = m_editor->revision();
+    m_savingEverything = application::keepsEverything(location.format, picture);
+    m_savingTo = location;
+    m_afterSave = std::move(then);
+    setCursor(Qt::BusyCursor);
+    const application::PictureWriter &writer = m_writer;
+    m_saving->setFuture(QtConcurrent::run(
+        // writeSafely já trata as exceções; o que o clang-tidy vê é a cópia do resultado
+        // NOLINTNEXTLINE(bugprone-exception-escape)
+        [&writer, picture, location] { return writeSafely(writer, picture, location); }));
+}
+
+void MainWindow::showWritten(const Written &written)
+{
+    unsetCursor();
+    const std::function<void(bool)> then = std::exchange(m_afterSave, {});
+    if (!written.has_value()) {
+        m_prompts.warn(this, tr("Save picture"), tr("The picture could not be saved."));
+    } else if (m_savingEverything) {
+        const std::u8string name = m_savingTo.path.filename().u8string();
+        m_source = {.name = {name.begin(), name.end()},
+            .path = m_savingTo.path,
+            .format = m_savingTo.format};
+        m_editor->markSaved(m_savingRevision);
+        refreshHistory();
+    } else {
+        // as camadas só existem aqui: a figura continua por salvar
+        statusBar()->showMessage(tr("A flat %1 copy was saved. Save as PSD to keep the layers.")
+                .arg(labelOf(m_savingTo.format)));
+    }
+    Q_EMIT fileSaved(written.has_value());
+    if (then) {
+        then(written.has_value());
+    }
 }
 
 void MainWindow::chooseLanguage(std::optional<application::InterfaceLanguage> language)

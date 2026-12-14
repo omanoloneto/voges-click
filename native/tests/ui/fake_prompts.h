@@ -1,0 +1,36 @@
+#pragma once
+
+#include "ui/prompts.h"
+
+#include <QStringList>
+
+// Responde o que o teste combinou e guarda o que foi perguntado.
+class FakePrompts final : public click::ui::Prompts {
+public:
+    click::ui::UnsavedChoice unsavedAnswer = click::ui::UnsavedChoice::Cancel;
+    std::optional<click::ui::ChosenFile> fileAnswer;
+    QStringList askedToSave;
+    QStringList suggestedNames;
+    std::optional<click::application::SaveFormat> suggestedFormat;
+    QStringList warnings;
+
+    [[nodiscard]] click::ui::UnsavedChoice askToSave(
+        QWidget * /*parent*/, const QString &name) override
+    {
+        askedToSave << name;
+        return unsavedAnswer;
+    }
+
+    [[nodiscard]] std::optional<click::ui::ChosenFile> chooseSaveFile(QWidget * /*parent*/,
+        const QString &suggestedName, click::application::SaveFormat format) override
+    {
+        suggestedNames << suggestedName;
+        suggestedFormat = format;
+        return fileAnswer;
+    }
+
+    void warn(QWidget * /*parent*/, const QString & /*title*/, const QString &message) override
+    {
+        warnings << message;
+    }
+};

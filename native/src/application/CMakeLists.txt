@@ -9,6 +9,8 @@ add_library(click_application STATIC
     picture_history.cpp
     picture_file.h
     picture_history.h
+    picture_source.cpp
+    picture_source.h
     save_format.cpp
     save_format.h
     workers.h

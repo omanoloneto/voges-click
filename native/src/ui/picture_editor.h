@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QPointF>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 
@@ -50,6 +51,11 @@ public:
     [[nodiscard]] bool canRedo() const noexcept;
     void undo();
     void redo();
+
+    [[nodiscard]] bool isDirty() const noexcept { return m_history->isDirty(); }
+    [[nodiscard]] std::uint64_t revision() const noexcept { return m_history->revision(); }
+    // O arquivo gravado tem a figura dessa revisão: se ela mudou desde então, continua por salvar.
+    void markSaved(std::uint64_t revision);
 
 Q_SIGNALS:
     void historyChanged();

@@ -117,6 +117,15 @@ void PictureEditor::redo()
     showChange();
 }
 
+void PictureEditor::markSaved(std::uint64_t revision)
+{
+    if (revision != m_history->revision()) {
+        return;
+    }
+    m_history->markSaved();
+    Q_EMIT historyChanged();
+}
+
 void PictureEditor::showChange()
 {
     m_canvas.updatePicture(m_history->picture());

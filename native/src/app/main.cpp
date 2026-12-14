@@ -3,6 +3,7 @@
 #include "infrastructure/image_files.h"
 #include "infrastructure/settings_language_store.h"
 #include "infrastructure/thread_pool_workers.h"
+#include "ui/dialog_prompts.h"
 #include "ui/interface_translator.h"
 #include "ui/main_window.h"
 
@@ -41,8 +42,15 @@ int run(int argc, char **argv)
     click::application::LanguageChoice languages(languageStore, std::move(systemLocales));
     click::ui::InterfaceTranslator translator;
     const click::infrastructure::ImageFileReader pictureReader;
+    const click::infrastructure::ImageFileWriter pictureWriter;
     click::infrastructure::ThreadPoolWorkers workers;
-    click::ui::MainWindow window(languages, translator, pictureReader, workers);
+    click::ui::DialogPrompts prompts;
+    click::ui::MainWindow window({.languages = languages,
+        .translator = translator,
+        .reader = pictureReader,
+        .writer = pictureWriter,
+        .workers = workers,
+        .prompts = prompts});
     // um arquivo dado na linha de comando abre de uma vez
     const QStringList arguments = QCoreApplication::arguments();
     if (arguments.size() > 1) {

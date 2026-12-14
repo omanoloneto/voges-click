@@ -79,6 +79,10 @@ click_add_test(tst_save_format
     SOURCES application/tst_save_format.cpp
     LIBRARIES click_application)
 
+click_add_test(tst_picture_source
+    SOURCES application/tst_picture_source.cpp
+    LIBRARIES click_application)
+
 click_add_test(tst_settings_language_store
     SOURCES infrastructure/tst_settings_language_store.cpp
     LIBRARIES click_infrastructure)
@@ -105,7 +109,7 @@ click_add_test(tst_viewport
 
 click_add_test(tst_main_window
     SOURCES ui/tst_main_window.cpp application/fake_language_store.h
-        application/fake_picture_reader.h
+        application/fake_picture_reader.h application/fake_picture_writer.h ui/fake_prompts.h
     LIBRARIES click_ui)
 
 add_subdirectory(layering)

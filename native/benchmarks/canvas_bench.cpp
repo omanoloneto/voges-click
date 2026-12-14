@@ -13,6 +13,7 @@
 #include "ui/interface_translator.h"
 #include "ui/main_window.h"
 #include "ui/picture_editor.h"
+#include "ui/prompts.h"
 
 #include <QApplication>
 #include <QElapsedTimer>
@@ -23,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <exception>
@@ -63,6 +65,54 @@ public:
     {
         static_cast<void>(path);
         return std::unexpected(application::ReadFailure::CouldNotRead);
+    }
+};
+
+// O benchmark não grava nem pergunta nada: ao fechar, a figura pintada vai embora.
+class NoPictureWriter final : public application::PictureWriter {
+public:
+    [[nodiscard]] std::expected<std::vector<std::uint8_t>, application::WriteFailure> write(
+        const domain::Document &document, application::SaveFormat format) const override
+    {
+        static_cast<void>(document);
+        static_cast<void>(format);
+        return std::unexpected(application::WriteFailure::CouldNotEncode);
+    }
+
+    [[nodiscard]] std::expected<void, application::WriteFailure> writeFile(
+        const domain::Document &document, application::SaveFormat format,
+        const std::filesystem::path &path) const override
+    {
+        static_cast<void>(document);
+        static_cast<void>(format);
+        static_cast<void>(path);
+        return std::unexpected(application::WriteFailure::CouldNotWrite);
+    }
+};
+
+class NoPrompts final : public ui::Prompts {
+public:
+    [[nodiscard]] ui::UnsavedChoice askToSave(QWidget *parent, const QString &name) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(name);
+        return ui::UnsavedChoice::Discard;
+    }
+
+    [[nodiscard]] std::optional<ui::ChosenFile> chooseSaveFile(
+        QWidget *parent, const QString &suggestedName, application::SaveFormat format) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(suggestedName);
+        static_cast<void>(format);
+        return std::nullopt;
+    }
+
+    void warn(QWidget *parent, const QString &title, const QString &message) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(title);
+        static_cast<void>(message);
     }
 };
 
@@ -350,8 +400,15 @@ int run(int argc, char **argv)
     application::LanguageChoice languages(store, {"en"});
     ui::InterfaceTranslator translator;
     const NoPictureReader reader;
+    const NoPictureWriter writer;
     infrastructure::ThreadPoolWorkers workers;
-    ui::MainWindow window(languages, translator, reader, workers);
+    NoPrompts prompts;
+    ui::MainWindow window({.languages = languages,
+        .translator = translator,
+        .reader = reader,
+        .writer = writer,
+        .workers = workers,
+        .prompts = prompts});
     window.resize(1280, 860);
     window.show();
     window.raise();

@@ -1,0 +1,15 @@
+#pragma once
+
+#include "ui/prompts.h"
+
+namespace click::ui {
+
+class DialogPrompts final : public Prompts {
+public:
+    [[nodiscard]] UnsavedChoice askToSave(QWidget *parent, const QString &name) override;
+    [[nodiscard]] std::optional<ChosenFile> chooseSaveFile(
+        QWidget *parent, const QString &suggestedName, application::SaveFormat format) override;
+    void warn(QWidget *parent, const QString &title, const QString &message) override;
+};
+
+} // namespace click::ui

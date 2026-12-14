@@ -2,6 +2,21 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="pt" sourcelanguage="en">
 <context>
+    <name>Prompts</name>
+    <message>
+        <source>Do you want to save the changes to “%1”?</source>
+        <translation>Quer salvar as alterações em “%1”?</translation>
+    </message>
+    <message>
+        <source>Your changes will be lost if you don’t save them.</source>
+        <translation>As alterações se perdem se você não salvar.</translation>
+    </message>
+    <message>
+        <source>Save picture</source>
+        <translation>Salvar imagem</translation>
+    </message>
+</context>
+<context>
     <name>click::ui::MainWindow</name>
     <message>
         <source>Background</source>
@@ -14,6 +29,14 @@
     <message>
         <source>&amp;Open…</source>
         <translation>&amp;Abrir…</translation>
+    </message>
+    <message>
+        <source>&amp;Save</source>
+        <translation>&amp;Salvar</translation>
+    </message>
+    <message>
+        <source>Save &amp;as…</source>
+        <translation>Salvar &amp;como…</translation>
     </message>
     <message>
         <source>&amp;Language</source>
@@ -92,6 +115,10 @@
         <translation>Pincel mais &amp;duro</translation>
     </message>
     <message>
+        <source>Untitled</source>
+        <translation>Sem título</translation>
+    </message>
+    <message>
         <source>%1 px, hardness %2%  ·  %3%</source>
         <translation>%1 px, dureza %2%  ·  %3%</translation>
     </message>
@@ -118,6 +145,26 @@
     <message>
         <source>The file could not be read.</source>
         <translation>Não foi possível ler o arquivo.</translation>
+    </message>
+    <message>
+        <source>Some things in this PSD (groups, masks, effects or editable text) were simplified. Save keeps the original untouched and asks for a new file.</source>
+        <translation>Algumas coisas deste PSD (grupos, máscaras, efeitos ou texto editável) foram simplificadas. Salvar não mexe no original e pede um arquivo novo.</translation>
+    </message>
+    <message>
+        <source>This kind of PSD opens as a single layer. Save keeps the original untouched and asks for a new file.</source>
+        <translation>Este tipo de PSD abre como uma camada só. Salvar não mexe no original e pede um arquivo novo.</translation>
+    </message>
+    <message>
+        <source>Save picture</source>
+        <translation>Salvar imagem</translation>
+    </message>
+    <message>
+        <source>The picture could not be saved.</source>
+        <translation>Não foi possível salvar a imagem.</translation>
+    </message>
+    <message>
+        <source>A flat %1 copy was saved. Save as PSD to keep the layers.</source>
+        <translation>Uma cópia achatada em %1 foi salva. Salve como PSD para manter as camadas.</translation>
     </message>
 </context>
 </TS>

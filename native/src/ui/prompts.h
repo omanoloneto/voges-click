@@ -1,0 +1,38 @@
+#pragma once
+
+#include "application/save_format.h"
+
+#include <QString>
+
+#include <cstdint>
+#include <optional>
+
+class QWidget;
+
+namespace click::ui {
+
+enum class UnsavedChoice : std::uint8_t {
+    Save,
+    Discard,
+    Cancel,
+};
+
+struct ChosenFile {
+    QString path;
+    // o tipo escolhido na lista do diálogo
+    application::SaveFormat format;
+};
+
+// O que a janela pergunta ou avisa a quem usa, em diálogos do sistema.
+class Prompts {
+public:
+    virtual ~Prompts() = default;
+
+    [[nodiscard]] virtual UnsavedChoice askToSave(QWidget *parent, const QString &name) = 0;
+    // Vazio quando a pessoa desistiu.
+    [[nodiscard]] virtual std::optional<ChosenFile> chooseSaveFile(
+        QWidget *parent, const QString &suggestedName, application::SaveFormat format) = 0;
+    virtual void warn(QWidget *parent, const QString &title, const QString &message) = 0;
+};
+
+} // namespace click::ui

@@ -143,6 +143,11 @@ In 1.x Skia draws the brush, the pencil, the eraser, the shapes, the gradient an
 
 **Exit:** every line of the checklist is ticked, each one with a test (unit for the rule, `QTest` for the interaction); the README's shortcut table works key for key.
 
+In progress since 2026-12-14, started before M3 ended by the owner's choice: the measurements left in M3 need a person and a Celita Chromebook, and wait for them. If the Chromebook fails M3, what M4 built goes with the rewrite.
+
+- **Save and save as** (`Ctrl+S`, `Ctrl+Shift+S`), with the rules of 1.2.1: a file opened whole is saved over itself; a GIF, WebP, TIFF, TGA or ICO, a PSD that did not open whole, and a flat file that got layers ask for a new file; a layered picture saved as PNG, JPEG or BMP is a flat copy, and the picture stays unsaved. The file is written next to the old one and only takes its place at the end, so a full disk leaves the old file as it was.
+- **Unsaved changes**: the system's mark in the title bar, and the question before closing the window or opening another file over them.
+
 ### M5: packages and updates
 
 - `.dmg`, Inno Setup installer and `.deb`, each with Qt inside (`macdeployqt`, `windeployqt`, and a deploy step for Linux), built by the release workflow.
