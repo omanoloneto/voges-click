@@ -660,6 +660,31 @@ private Q_SLOTS:
         QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
     }
 
+    void theBucketFillsWithTheForegroundColorAndCanBeUndone()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::mouseClick(window.findChild<QToolButton *>(u"swatch3"_s), Qt::LeftButton);
+        action(window, u"fillAction"_s)->trigger();
+        QVERIFY(!window.findChild<QSpinBox *>(u"toolSize"_s)->isEnabled());
+        QVERIFY(window.findChild<QSpinBox *>(u"toolTolerance"_s)->isEnabled());
+
+        QSignalSpy changed(&window.editor(), &PictureEditor::historyChanged);
+        CanvasView &canvas = window.canvas();
+        QTest::mouseClick(
+            &canvas, Qt::LeftButton, {}, QPoint(canvas.width() / 2, canvas.height() / 2));
+        QVERIFY(changed.wait());
+
+        const Rgba red {.r = 0xED, .g = 0x1C, .b = 0x24, .a = 255};
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(0, 0), red);
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(1919, 1079), red);
+        action(window, u"undoAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(0, 0), white);
+    }
+
 private:
     static QMenu *menu(const MainWindow &window, const QString &name)
     {

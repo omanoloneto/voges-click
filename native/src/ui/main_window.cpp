@@ -332,6 +332,7 @@ void MainWindow::buildEditMenus()
         tool(u"pencilAction"_s, QKeySequence(Qt::SHIFT | Qt::Key_B), application::Tool::Pencil);
     m_eraserAction = tool(u"eraserAction"_s, QKeySequence(Qt::Key_E), application::Tool::Eraser);
     m_pickerAction = tool(u"pickerAction"_s, QKeySequence(Qt::Key_I), application::Tool::Picker);
+    m_fillAction = tool(u"fillAction"_s, QKeySequence(Qt::Key_G), application::Tool::Fill);
     m_toolMenu->addSeparator();
     const auto change = [this](QAction *action,
                             const std::function<void(application::ToolSettings &)> &apply) {
@@ -369,6 +370,7 @@ void MainWindow::buildEditMenus()
         m_pencilAction->setChecked(chosen == application::Tool::Pencil);
         m_eraserAction->setChecked(chosen == application::Tool::Eraser);
         m_pickerAction->setChecked(chosen == application::Tool::Picker);
+        m_fillAction->setChecked(chosen == application::Tool::Fill);
         showStatus();
     });
 }
@@ -492,6 +494,7 @@ void MainWindow::retranslate()
     m_softerAction->setText(tr("S&ofter brush"));
     m_harderAction->setText(tr("&Harder brush"));
     m_pickerAction->setText(tr("&Color picker"));
+    m_fillAction->setText(tr("Paint b&ucket"));
     m_swapColorsAction->setText(tr("S&wap colors"));
     m_resetColorsAction->setText(tr("&Default colors"));
     m_layerMenu->setTitle(tr("&Layer"));

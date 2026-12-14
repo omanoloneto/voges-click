@@ -15,6 +15,8 @@ enum class Tool : std::uint8_t {
     Eraser,
     // conta-gotas: pega a cor que a figura mostra
     Picker,
+    // balde de tinta
+    Fill,
 };
 
 // As cores prontas do painel de cores do 1.x.
@@ -67,6 +69,10 @@ public:
     [[nodiscard]] double opacity() const noexcept { return m_opacity; }
     void setOpacity(double opacity) noexcept;
 
+    // O quanto uma cor pode se afastar da clicada e ainda receber o balde, de 0 a 255.
+    [[nodiscard]] int tolerance() const noexcept { return m_tolerance; }
+    void setTolerance(int tolerance) noexcept;
+
     // A da frente: com ela as ferramentas pintam.
     [[nodiscard]] domain::Rgba foreground() const noexcept { return m_foreground; }
     // A de fundo: a outra ponta do degradê.
@@ -85,6 +91,7 @@ private:
     double m_size = 12;
     double m_hardness = 0.8;
     double m_opacity = 1;
+    int m_tolerance = 32;
     domain::Rgba m_foreground {.r = 0, .g = 0, .b = 0, .a = 255};
     domain::Rgba m_background {.r = 255, .g = 255, .b = 255, .a = 255};
 };

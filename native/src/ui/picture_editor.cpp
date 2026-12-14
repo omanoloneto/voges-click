@@ -1,13 +1,16 @@
 #include "ui/picture_editor.h"
 
+#include "application/fill.h"
 #include "application/layer_commands.h"
 #include "domain/compositor.h"
 #include "ui/canvas_view.h"
 
 #include <QGuiApplication>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 
 namespace click::ui {
 
@@ -37,6 +40,8 @@ PictureEditor::PictureEditor(CanvasView &canvas, application::Workers &workers,
 void PictureEditor::show(application::PictureHistory &picture)
 {
     cancelStroke();
+    // o balde em andamento era da figura de antes
+    m_fillingPicture = nullptr;
     m_history = &picture;
     m_canvas.showPicture(m_history->picture());
     Q_EMIT historyChanged();
@@ -105,9 +110,16 @@ void PictureEditor::showChange()
 void PictureEditor::press(QPointF at, qreal pressure)
 {
     cancelStroke();
+    if (m_tools.tool() == application::Tool::Picker) {
+        pick(at);
+        return;
+    }
+    if (m_tools.tool() == application::Tool::Fill) {
+        fill(at);
+        return;
+    }
     const std::optional<domain::Pen> pen = m_tools.pen();
     if (!pen.has_value()) {
-        pick(at);
         return;
     }
     m_stroke.emplace(*m_history, m_workers, *pen, pointOf(at), pressure);
@@ -137,6 +149,55 @@ void PictureEditor::pick(QPointF at)
             tools.setForeground(color);
         }
     });
+}
+
+bool PictureEditor::isIdle() const noexcept
+{
+    return m_filling == nullptr || m_filling->isFinished();
+}
+
+void PictureEditor::fill(QPointF at)
+{
+    if (!isIdle()) {
+        return;
+    }
+    if (m_filling == nullptr) {
+        m_filling = new QFutureWatcher<std::optional<domain::Layer>>(this);
+        connect(m_filling, &QFutureWatcher<std::optional<domain::Layer>>::finished, this,
+            &PictureEditor::showFilled);
+    }
+    m_fillingPicture = m_history;
+    m_fillingRevision = m_history->revision();
+    const domain::Document picture = m_history->picture();
+    const domain::Layer layer = m_history->activeLayer();
+    const auto x = static_cast<int>(std::floor(at.x()));
+    const auto y = static_cast<int>(std::floor(at.y()));
+    const domain::Rgba color = m_tools.foreground();
+    const double opacity = m_tools.opacity();
+    const int tolerance = m_tools.tolerance();
+    m_filling->setFuture(QtConcurrent::run(
+        // numa thread de trabalho, o que escapar derrubaria o app; faltar memória numa figura
+        // grande só deixa de pintar. O que o clang-tidy vê é a cópia do resultado.
+        // NOLINTNEXTLINE(bugprone-exception-escape)
+        [picture, layer, x, y, color, opacity, tolerance] -> std::optional<domain::Layer> {
+            try {
+                return application::filledLayer(picture, layer, x, y, color, opacity, tolerance);
+            } catch (const std::exception &) {
+                return std::nullopt;
+            }
+        }));
+}
+
+void PictureEditor::showFilled()
+{
+    const std::optional<domain::Layer> &filled = m_filling->result();
+    // outra figura na frente, ou esta mudou enquanto o balde calculava
+    if (!filled.has_value() || m_fillingPicture != m_history
+        || m_fillingRevision != m_history->revision()) {
+        return;
+    }
+    m_history->commit(m_history->picture().replacing(*filled));
+    showChange();
 }
 
 void PictureEditor::move(QPointF at, qreal pressure)

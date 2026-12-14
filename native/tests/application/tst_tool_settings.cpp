@@ -47,6 +47,8 @@ private Q_SLOTS:
         QCOMPARE(tools.pen()->kind, PenKind::Eraser);
         tools.setTool(Tool::Picker);
         QCOMPARE(tools.pen(), std::nullopt);
+        tools.setTool(Tool::Fill);
+        QCOMPARE(tools.pen(), std::nullopt);
     }
 
     void colorsAreAlwaysOpaque()
@@ -93,6 +95,16 @@ private Q_SLOTS:
         QCOMPARE(tools.hardness(), 1.0);
         tools.setOpacity(0);
         QCOMPARE(tools.opacity(), ToolSettings::minOpacity);
+    }
+
+    void toleranceStartsAs1xAndStaysInAByte()
+    {
+        ToolSettings tools;
+        QCOMPARE(tools.tolerance(), 32);
+        tools.setTolerance(300);
+        QCOMPARE(tools.tolerance(), 255);
+        tools.setTolerance(-4);
+        QCOMPARE(tools.tolerance(), 0);
     }
 };
 

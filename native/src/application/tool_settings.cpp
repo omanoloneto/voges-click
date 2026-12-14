@@ -43,6 +43,11 @@ void ToolSettings::setOpacity(double opacity) noexcept
     m_opacity = std::clamp(opacity, minOpacity, 1.0);
 }
 
+void ToolSettings::setTolerance(int tolerance) noexcept
+{
+    m_tolerance = std::clamp(tolerance, 0, 255);
+}
+
 void ToolSettings::setForeground(domain::Rgba color) noexcept
 {
     m_foreground = opaque(color);
@@ -77,6 +82,7 @@ std::optional<domain::Pen> ToolSettings::pen() const noexcept
         kind = domain::PenKind::Eraser;
         break;
     case Tool::Picker:
+    case Tool::Fill:
         return std::nullopt;
     }
     domain::Rgba color = m_foreground;

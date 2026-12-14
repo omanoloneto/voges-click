@@ -265,6 +265,10 @@
         <translation>Selector de &amp;color</translation>
     </message>
     <message>
+        <source>Paint b&amp;ucket</source>
+        <translation>Bo&amp;te de pintura</translation>
+    </message>
+    <message>
         <source>S&amp;wap colors</source>
         <translation>&amp;Intercambiar colores</translation>
     </message>
@@ -398,6 +402,10 @@
     <message>
         <source>Hardness</source>
         <translation>Dureza</translation>
+    </message>
+    <message>
+        <source>Tolerance</source>
+        <translation>Tolerancia</translation>
     </message>
 </context>
 </TS>

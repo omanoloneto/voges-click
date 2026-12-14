@@ -22,6 +22,8 @@ ToolOptionsBar::ToolOptionsBar(PictureEditor &editor, QWidget *parent)
     , m_opacity(new QSpinBox(this))
     , m_hardnessLabel(new QLabel(this))
     , m_hardness(new QSpinBox(this))
+    , m_toleranceLabel(new QLabel(this))
+    , m_tolerance(new QSpinBox(this))
 {
     setObjectName(u"toolOptions"_s);
     setMovable(false);
@@ -35,7 +37,9 @@ ToolOptionsBar::ToolOptionsBar(PictureEditor &editor, QWidget *parent)
     m_hardness->setObjectName(u"toolHardness"_s);
     m_hardness->setRange(0, 100);
     m_hardness->setSuffix(u" %"_s);
-    for (QSpinBox *box : {m_size, m_opacity, m_hardness}) {
+    m_tolerance->setObjectName(u"toolTolerance"_s);
+    m_tolerance->setRange(0, 255);
+    for (QSpinBox *box : {m_size, m_opacity, m_hardness, m_tolerance}) {
         // o valor vale ao soltar a tecla, não a cada dígito
         box->setKeyboardTracking(false);
     }
@@ -47,6 +51,9 @@ ToolOptionsBar::ToolOptionsBar(PictureEditor &editor, QWidget *parent)
     addSeparator();
     addWidget(m_hardnessLabel);
     addWidget(m_hardness);
+    addSeparator();
+    addWidget(m_toleranceLabel);
+    addWidget(m_tolerance);
 
     const auto change = [this](const std::function<void(application::ToolSettings &)> &apply) {
         if (!m_refreshing) {
@@ -61,6 +68,9 @@ ToolOptionsBar::ToolOptionsBar(PictureEditor &editor, QWidget *parent)
     });
     connect(m_hardness, &QSpinBox::valueChanged, this, [change](int percent) {
         change([percent](application::ToolSettings &tools) { tools.setHardness(percent / 100.0); });
+    });
+    connect(m_tolerance, &QSpinBox::valueChanged, this, [change](int tolerance) {
+        change([tolerance](application::ToolSettings &tools) { tools.setTolerance(tolerance); });
     });
     connect(&m_editor, &PictureEditor::toolsChanged, this, &ToolOptionsBar::refresh);
     retranslate();
@@ -81,6 +91,7 @@ void ToolOptionsBar::retranslate()
     m_sizeLabel->setText(tr("Size") + u' ');
     m_opacityLabel->setText(tr("Opacity") + u' ');
     m_hardnessLabel->setText(tr("Hardness") + u' ');
+    m_toleranceLabel->setText(tr("Tolerance") + u' ');
 }
 
 void ToolOptionsBar::refresh()
@@ -90,11 +101,14 @@ void ToolOptionsBar::refresh()
     m_size->setValue(static_cast<int>(std::lround(tools.size())));
     m_opacity->setValue(static_cast<int>(std::lround(tools.opacity() * 100)));
     m_hardness->setValue(static_cast<int>(std::lround(tools.hardness() * 100)));
-    const bool paints = tools.tool() != application::Tool::Picker;
-    m_size->setEnabled(paints);
-    m_opacity->setEnabled(paints);
+    m_tolerance->setValue(tools.tolerance());
+    const application::Tool tool = tools.tool();
+    const bool pen = tools.pen().has_value();
+    m_size->setEnabled(pen);
+    m_opacity->setEnabled(pen || tool == application::Tool::Fill);
     // o lápis tem sempre a borda nítida
-    m_hardness->setEnabled(paints && tools.tool() != application::Tool::Pencil);
+    m_hardness->setEnabled(pen && tool != application::Tool::Pencil);
+    m_tolerance->setEnabled(tool == application::Tool::Fill);
     m_refreshing = false;
 }
 

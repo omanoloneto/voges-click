@@ -5,9 +5,11 @@
 #include "application/tool_settings.h"
 #include "application/workers.h"
 
+#include <QFutureWatcher>
 #include <QObject>
 #include <QPointF>
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 
@@ -48,6 +50,9 @@ public:
 
     [[nodiscard]] bool isDirty() const noexcept { return m_history->isDirty(); }
 
+    // Falso enquanto o balde ainda calcula a área.
+    [[nodiscard]] bool isIdle() const noexcept;
+
 Q_SIGNALS:
     // a figura, o histórico ou a camada ativa mudou
     void historyChanged();
@@ -58,6 +63,9 @@ private:
     void press(QPointF at, qreal pressure);
     // Alt pega a cor de fundo, como no 1.x.
     void pick(QPointF at);
+    // Fora da thread da interface; o que mudar na figura enquanto isso cancela o balde.
+    void fill(QPointF at);
+    void showFilled();
     void move(QPointF at, qreal pressure);
     void release();
     void cancelStroke();
@@ -68,6 +76,9 @@ private:
     application::PictureHistory *m_history;
     std::optional<application::PaintStroke> m_stroke;
     application::ToolSettings m_tools;
+    QFutureWatcher<std::optional<domain::Layer>> *m_filling = nullptr;
+    const application::PictureHistory *m_fillingPicture = nullptr;
+    std::uint64_t m_fillingRevision = 0;
 };
 
 } // namespace click::ui

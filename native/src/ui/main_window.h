@@ -185,6 +185,7 @@ private:
     QAction *m_softerAction = nullptr;
     QAction *m_harderAction = nullptr;
     QAction *m_pickerAction = nullptr;
+    QAction *m_fillAction = nullptr;
     QAction *m_swapColorsAction = nullptr;
     QAction *m_resetColorsAction = nullptr;
     QMenu *m_languageMenu = nullptr;

@@ -265,6 +265,10 @@
         <translation>Conta-&amp;gotas</translation>
     </message>
     <message>
+        <source>Paint b&amp;ucket</source>
+        <translation>Balde d&amp;e tinta</translation>
+    </message>
+    <message>
         <source>S&amp;wap colors</source>
         <translation>&amp;Trocar as cores</translation>
     </message>
@@ -398,6 +402,10 @@
     <message>
         <source>Hardness</source>
         <translation>Dureza</translation>
+    </message>
+    <message>
+        <source>Tolerance</source>
+        <translation>Tolerância</translation>
     </message>
 </context>
 </TS>

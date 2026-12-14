@@ -71,6 +71,10 @@ click_add_test(tst_open_pictures
     SOURCES application/tst_open_pictures.cpp
     LIBRARIES click_application)
 
+click_add_test(tst_fill
+    SOURCES application/tst_fill.cpp
+    LIBRARIES click_application)
+
 click_add_test(tst_tool_settings
     SOURCES application/tst_tool_settings.cpp
     LIBRARIES click_application)

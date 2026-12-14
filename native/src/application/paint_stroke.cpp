@@ -1,6 +1,6 @@
 #include "application/paint_stroke.h"
 
-#include "domain/picture_limits.h"
+#include "domain/layer_room.h"
 
 #include <cassert>
 #include <optional>
@@ -8,22 +8,7 @@
 
 namespace click::application {
 
-namespace {
-
 using domain::PixelRect;
-
-// A área que a camada passa a ocupar: a dela mais a da figura. Uma camada que
-// assim passaria do tamanho máximo fica só com a parte dentro da figura.
-PixelRect roomFor(const domain::Layer &layer, const PixelRect &picture)
-{
-    const PixelRect both = layer.bounds().united(picture);
-    if (!domain::isValidPictureSize(both.width(), both.height())) {
-        return picture;
-    }
-    return both;
-}
-
-} // namespace
 
 PaintStroke::PaintStroke(PictureHistory &history, Workers &workers, const domain::Pen &pen,
     domain::Point start, double pressure)
@@ -38,11 +23,7 @@ PaintStroke::PaintStroke(PictureHistory &history, Workers &workers, const domain
     }
     const PixelRect picture {
         .left = 0, .top = 0, .right = m_preview.width(), .bottom = m_preview.height()};
-    const PixelRect room = roomFor(m_before, picture);
-    m_before.pixels =
-        m_before.pixels.resized(room.translated(-m_before.offsetX, -m_before.offsetY));
-    m_before.offsetX = room.left;
-    m_before.offsetY = room.top;
+    m_before = domain::grownTo(m_before, domain::roomFor(m_before, picture));
     m_live = m_before;
     m_stroke.emplace(pen, start, pressure);
     m_started = paintArea(m_stroke->bounds());
