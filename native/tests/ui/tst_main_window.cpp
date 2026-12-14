@@ -795,8 +795,11 @@ private Q_SLOTS:
 
         const click::domain::Selection *selection = window.editor().selection();
         QVERIFY(selection != nullptr);
-        QCOMPARE(selection->bounds(),
-            (click::domain::PixelRect {.left = 960, .top = 540, .right = 1000, .bottom = 570}));
+        // o meio da vista cai a meio pixel de (960, 540) conforme o tamanho do canvas em cada sistema
+        QCOMPARE(selection->bounds().width(), 40);
+        QCOMPARE(selection->bounds().height(), 30);
+        QVERIFY(std::abs(selection->bounds().left - 960) <= 1);
+        QVERIFY(std::abs(selection->bounds().top - 540) <= 1);
         QVERIFY(action(window, u"deleteSelectionAction"_s)->isEnabled());
 
         QTest::mouseClick(&canvas, Qt::LeftButton, {}, middle);
