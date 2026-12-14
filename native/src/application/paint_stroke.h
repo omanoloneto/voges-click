@@ -5,6 +5,7 @@
 #include "domain/document.h"
 #include "domain/pen_stroke.h"
 #include "domain/pixel_rect.h"
+#include "domain/selection.h"
 
 #include <optional>
 
@@ -19,8 +20,9 @@ public:
     // history e workers precisam viver mais que o traço. start em pixels da figura;
     // pressure de 0 a 1, e o mouse dá 1. A área de cada movimento é pintada
     // tile a tile, pelas workers.
+    // Com inside, a tinta só fica dentro da seleção, que precisa viver mais que o traço.
     PaintStroke(PictureHistory &history, Workers &workers, const domain::Pen &pen,
-        domain::Point start, double pressure = 1);
+        domain::Point start, double pressure = 1, const domain::Selection *inside = nullptr);
 
     // Falso quando a camada ativa está escondida: nada é pintado.
     [[nodiscard]] bool paints() const noexcept { return m_stroke.has_value(); }
@@ -41,6 +43,7 @@ private:
 
     PictureHistory &m_history;
     Workers &m_workers;
+    const domain::Selection *m_inside;
     domain::Document m_preview;
     domain::Layer m_before;
     domain::Layer m_live;

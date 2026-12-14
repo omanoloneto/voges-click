@@ -4,6 +4,7 @@
 #include "domain/layer.h"
 #include "domain/pixel_rect.h"
 #include "domain/rgba_image.h"
+#include "domain/selection.h"
 
 #include <functional>
 
@@ -16,7 +17,8 @@ using Painter = std::function<void(
 
 // live com area (em pixels da figura) pintada de novo sobre os pixels de before, tile a tile, pelas
 // workers: assim um movimento não pinta por cima do anterior. before e live ocupam o mesmo lugar.
+// Com uma seleção, a tinta só fica dentro dela.
 void repaint(const domain::Layer &before, domain::Layer &live, const domain::PixelRect &area,
-    Workers &workers, const Painter &paint);
+    Workers &workers, const Painter &paint, const domain::Selection *inside = nullptr);
 
 } // namespace click::application

@@ -98,6 +98,7 @@ private:
     void buildMenus();
     void buildEditMenus();
     void buildLayerMenu();
+    void buildSelectMenu();
     void layerCommand(
         QAction *action, const std::function<bool(application::PictureHistory &)> &command);
     void addLayer();
@@ -198,6 +199,16 @@ private:
     QAction *m_rectangleAction = nullptr;
     QAction *m_ellipseAction = nullptr;
     QAction *m_textAction = nullptr;
+    QAction *m_marqueeAction = nullptr;
+    QAction *m_ellipseMarqueeAction = nullptr;
+    QAction *m_lassoAction = nullptr;
+    QMenu *m_selectMenu = nullptr;
+    QAction *m_selectAllAction = nullptr;
+    QAction *m_deselectAction = nullptr;
+    QAction *m_invertSelectionAction = nullptr;
+    QAction *m_deleteSelectionAction = nullptr;
+    QAction *m_fillForegroundAction = nullptr;
+    QAction *m_fillBackgroundAction = nullptr;
     std::vector<std::pair<QAction *, application::Tool>> m_toolActions;
     QAction *m_swapColorsAction = nullptr;
     QAction *m_resetColorsAction = nullptr;

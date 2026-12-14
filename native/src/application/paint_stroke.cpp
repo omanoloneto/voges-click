@@ -12,9 +12,10 @@ namespace click::application {
 using domain::PixelRect;
 
 PaintStroke::PaintStroke(PictureHistory &history, Workers &workers, const domain::Pen &pen,
-    domain::Point start, double pressure)
+    domain::Point start, double pressure, const domain::Selection *inside)
     : m_history(history)
     , m_workers(workers)
+    , m_inside(inside)
     , m_preview(history.picture())
     , m_before(history.activeLayer())
     , m_live(m_before)
@@ -51,10 +52,12 @@ std::optional<PixelRect> PaintStroke::paintArea(const PixelRect &area)
     }
     // o traço é pintado do zero sobre os pixels de antes dele: assim um movimento não pinta de novo
     // por cima do anterior
-    repaint(m_before, m_live, inside, m_workers,
+    repaint(
+        m_before, m_live, inside, m_workers,
         [this](domain::RgbaImage &pixels, int left, int top, const PixelRect &part) {
             m_stroke->paint(pixels, left, top, part);
-        });
+        },
+        m_inside);
     m_preview = m_preview.replacing(m_live);
     return inside;
 }

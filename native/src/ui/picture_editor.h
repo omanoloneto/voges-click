@@ -1,6 +1,7 @@
 #pragma once
 
 #include "application/mark_drag.h"
+#include "application/open_pictures.h"
 #include "application/paint_stroke.h"
 #include "application/picture_history.h"
 #include "application/tool_settings.h"
@@ -12,7 +13,9 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
+#include <vector>
 
 namespace click::ui {
 
@@ -27,12 +30,30 @@ public:
     // canvas, workers e picture são de quem chama; canvas e workers precisam viver mais que o
     // editor, e picture até a próxima chamada de show.
     PictureEditor(CanvasView &canvas, application::Workers &workers,
-        application::PictureHistory &picture, QObject *parent = nullptr);
+        application::OpenPicture &picture, QObject *parent = nullptr);
 
     [[nodiscard]] const domain::Document &picture() const noexcept { return m_history->picture(); }
     [[nodiscard]] const application::PictureHistory &history() const noexcept { return *m_history; }
     // Outra figura na frente; o traço pela metade na anterior some.
-    void show(application::PictureHistory &picture);
+    void show(application::OpenPicture &picture);
+
+    // Vazia quando nada está selecionado.
+    [[nodiscard]] const domain::Selection *selection() const noexcept
+    {
+        return m_picture->selection.get();
+    }
+    // O retângulo, a elipse ou o laço sendo arrastados, em pixels da figura; vazio sem arrastada.
+    [[nodiscard]] const std::vector<domain::Point> &selectionDrag() const noexcept
+    {
+        return m_selectionDrag;
+    }
+    void selectAll();
+    void deselect();
+    void invertSelection();
+    // Delete: o que está selecionado sai da camada.
+    void deleteSelection();
+    // Alt+Delete e Ctrl+Delete: a seleção, ou a camada inteira, coberta por uma das duas cores.
+    void fillSelection(bool background);
 
     // Id que não é de nenhuma camada é ignorado.
     void setActiveLayer(int id);
@@ -61,6 +82,8 @@ Q_SIGNALS:
     void toolsChanged();
     // um clique com a ferramenta de texto, em pixels da figura
     void textRequested(QPointF picturePoint);
+    // a seleção ou a arrastada que vai virar seleção mudou
+    void selectionChanged();
 
 private:
     void press(QPointF at, qreal pressure);
@@ -73,6 +96,12 @@ private:
     [[nodiscard]] application::Mark markTo(QPointF end) const;
     // Os movimentos chegam mais rápido que um degradê grande se pinta: vale só o último.
     void drawPendingMark();
+    void startSelecting(QPointF at);
+    // O ponto dentro da figura.
+    [[nodiscard]] domain::Point clamped(QPointF at) const;
+    void dragSelection(QPointF at);
+    void endSelecting();
+    void setSelection(std::shared_ptr<const domain::Selection> selection);
     void move(QPointF at, qreal pressure);
     void release();
     void cancelStroke();
@@ -80,11 +109,19 @@ private:
 
     CanvasView &m_canvas;
     application::Workers &m_workers;
+    application::OpenPicture *m_picture;
     application::PictureHistory *m_history;
     std::optional<application::PaintStroke> m_stroke;
     std::optional<application::MarkDrag> m_markDrag;
     domain::Point m_markStart;
     std::optional<QPointF> m_pendingMark;
+    std::vector<domain::Point> m_selectionDrag;
+    // como a seleção arrastada junta com a de antes: Shift soma, Alt tira
+    enum class Combine : std::uint8_t { Replace, Add, Subtract };
+    Combine m_combine = Combine::Replace;
+    bool m_selecting = false;
+    // a seleção que o traço em andamento respeita, viva até ele acabar
+    std::shared_ptr<const domain::Selection> m_paintInside;
     application::ToolSettings m_tools;
     QFutureWatcher<std::optional<domain::Layer>> *m_filling = nullptr;
     const application::PictureHistory *m_fillingPicture = nullptr;
