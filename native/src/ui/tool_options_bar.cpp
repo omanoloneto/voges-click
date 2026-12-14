@@ -3,6 +3,7 @@
 #include "application/tool_settings.h"
 #include "ui/picture_editor.h"
 
+#include <QCheckBox>
 #include <QEvent>
 #include <QLabel>
 #include <QSpinBox>
@@ -24,6 +25,7 @@ ToolOptionsBar::ToolOptionsBar(PictureEditor &editor, QWidget *parent)
     , m_hardness(new QSpinBox(this))
     , m_toleranceLabel(new QLabel(this))
     , m_tolerance(new QSpinBox(this))
+    , m_filled(new QCheckBox(this))
 {
     setObjectName(u"toolOptions"_s);
     setMovable(false);
@@ -54,6 +56,9 @@ ToolOptionsBar::ToolOptionsBar(PictureEditor &editor, QWidget *parent)
     addSeparator();
     addWidget(m_toleranceLabel);
     addWidget(m_tolerance);
+    addSeparator();
+    m_filled->setObjectName(u"toolFilled"_s);
+    addWidget(m_filled);
 
     const auto change = [this](const std::function<void(application::ToolSettings &)> &apply) {
         if (!m_refreshing) {
@@ -71,6 +76,9 @@ ToolOptionsBar::ToolOptionsBar(PictureEditor &editor, QWidget *parent)
     });
     connect(m_tolerance, &QSpinBox::valueChanged, this, [change](int tolerance) {
         change([tolerance](application::ToolSettings &tools) { tools.setTolerance(tolerance); });
+    });
+    connect(m_filled, &QCheckBox::toggled, this, [change](bool filled) {
+        change([filled](application::ToolSettings &tools) { tools.setFilled(filled); });
     });
     connect(&m_editor, &PictureEditor::toolsChanged, this, &ToolOptionsBar::refresh);
     retranslate();
@@ -92,6 +100,7 @@ void ToolOptionsBar::retranslate()
     m_opacityLabel->setText(tr("Opacity") + u' ');
     m_hardnessLabel->setText(tr("Hardness") + u' ');
     m_toleranceLabel->setText(tr("Tolerance") + u' ');
+    m_filled->setText(tr("Filled"));
 }
 
 void ToolOptionsBar::refresh()
@@ -103,12 +112,15 @@ void ToolOptionsBar::refresh()
     m_hardness->setValue(static_cast<int>(std::lround(tools.hardness() * 100)));
     m_tolerance->setValue(tools.tolerance());
     const application::Tool tool = tools.tool();
+    m_filled->setChecked(tools.filled());
     const bool pen = tools.pen().has_value();
-    m_size->setEnabled(pen);
-    m_opacity->setEnabled(pen || tool == application::Tool::Fill);
+    const auto shape = application::shapeOf(tool);
+    m_size->setEnabled(pen || shape.has_value());
+    m_opacity->setEnabled(tool != application::Tool::Picker);
     // o lápis tem sempre a borda nítida
     m_hardness->setEnabled(pen && tool != application::Tool::Pencil);
     m_tolerance->setEnabled(tool == application::Tool::Fill);
+    m_filled->setEnabled(shape.has_value() && shape != domain::ShapeKind::Line);
     m_refreshing = false;
 }
 

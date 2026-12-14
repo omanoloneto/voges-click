@@ -315,9 +315,8 @@ void MainWindow::buildEditMenus()
     m_toolMenu = menuBar()->addMenu(QString());
     m_toolMenu->setObjectName(u"toolMenu"_s);
     auto *tools = new QActionGroup(this);
-    const auto tool = [this, tools](
-                          const QString &name, const QKeySequence &key, application::Tool kind) {
-        QAction *action = menuAction(m_toolMenu, name, {key});
+    const auto tool = [this, tools](const QString &name, application::Tool kind) {
+        QAction *action = menuAction(m_toolMenu, name, {});
         action->setCheckable(true);
         action->setChecked(m_editor->tools().tool() == kind);
         tools->addAction(action);
@@ -325,14 +324,33 @@ void MainWindow::buildEditMenus()
             m_editor->changeTools(
                 [kind](application::ToolSettings &settings) { settings.setTool(kind); });
         });
+        m_toolActions.emplace_back(action, kind);
         return action;
     };
-    m_brushAction = tool(u"brushAction"_s, QKeySequence(Qt::Key_B), application::Tool::Brush);
-    m_pencilAction =
-        tool(u"pencilAction"_s, QKeySequence(Qt::SHIFT | Qt::Key_B), application::Tool::Pencil);
-    m_eraserAction = tool(u"eraserAction"_s, QKeySequence(Qt::Key_E), application::Tool::Eraser);
-    m_pickerAction = tool(u"pickerAction"_s, QKeySequence(Qt::Key_I), application::Tool::Picker);
-    m_fillAction = tool(u"fillAction"_s, QKeySequence(Qt::Key_G), application::Tool::Fill);
+    m_brushAction = tool(u"brushAction"_s, application::Tool::Brush);
+    m_pencilAction = tool(u"pencilAction"_s, application::Tool::Pencil);
+    m_eraserAction = tool(u"eraserAction"_s, application::Tool::Eraser);
+    m_pickerAction = tool(u"pickerAction"_s, application::Tool::Picker);
+    m_fillAction = tool(u"fillAction"_s, application::Tool::Fill);
+    m_gradientAction = tool(u"gradientAction"_s, application::Tool::Gradient);
+    m_lineAction = tool(u"lineAction"_s, application::Tool::Line);
+    m_rectangleAction = tool(u"rectangleAction"_s, application::Tool::Rectangle);
+    m_ellipseAction = tool(u"ellipseAction"_s, application::Tool::Ellipse);
+    // a letra escolhe a ferramenta, e as que dividem a letra se revezam, com ou sem Shift
+    for (const char letter : {'I', 'B', 'E', 'G', 'U'}) {
+        auto *key = new QAction(this);
+        key->setObjectName(u"toolKey_"_s + QChar::fromLatin1(letter));
+        const auto code = static_cast<Qt::Key>(Qt::Key_A + (letter - 'A'));
+        key->setShortcuts({QKeySequence(code), QKeySequence(Qt::SHIFT | code)});
+        connect(key, &QAction::triggered, this, [this, letter] {
+            const auto next = application::toolForKey(letter, m_editor->tools().tool());
+            if (next.has_value()) {
+                m_editor->changeTools(
+                    [next](application::ToolSettings &settings) { settings.setTool(*next); });
+            }
+        });
+        addAction(key);
+    }
     m_toolMenu->addSeparator();
     const auto change = [this](QAction *action,
                             const std::function<void(application::ToolSettings &)> &apply) {
@@ -366,11 +384,9 @@ void MainWindow::buildEditMenus()
     }
     connect(m_editor, &PictureEditor::toolsChanged, this, [this] {
         const application::Tool chosen = m_editor->tools().tool();
-        m_brushAction->setChecked(chosen == application::Tool::Brush);
-        m_pencilAction->setChecked(chosen == application::Tool::Pencil);
-        m_eraserAction->setChecked(chosen == application::Tool::Eraser);
-        m_pickerAction->setChecked(chosen == application::Tool::Picker);
-        m_fillAction->setChecked(chosen == application::Tool::Fill);
+        for (const auto &[action, kind] : m_toolActions) {
+            action->setChecked(chosen == kind);
+        }
         showStatus();
     });
 }
@@ -495,6 +511,10 @@ void MainWindow::retranslate()
     m_harderAction->setText(tr("&Harder brush"));
     m_pickerAction->setText(tr("&Color picker"));
     m_fillAction->setText(tr("Paint b&ucket"));
+    m_gradientAction->setText(tr("&Gradient"));
+    m_lineAction->setText(tr("L&ine"));
+    m_rectangleAction->setText(tr("&Rectangle"));
+    m_ellipseAction->setText(tr("Elli&pse"));
     m_swapColorsAction->setText(tr("S&wap colors"));
     m_resetColorsAction->setText(tr("&Default colors"));
     m_layerMenu->setTitle(tr("&Layer"));

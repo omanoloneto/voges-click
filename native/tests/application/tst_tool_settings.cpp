@@ -97,6 +97,23 @@ private Q_SLOTS:
         QCOMPARE(tools.opacity(), ToolSettings::minOpacity);
     }
 
+    void toolsThatShareALetterTakeTurns()
+    {
+        QCOMPARE(toolForKey('B', Tool::Eraser), std::optional {Tool::Brush});
+        QCOMPARE(toolForKey('B', Tool::Brush), std::optional {Tool::Pencil});
+        QCOMPARE(toolForKey('B', Tool::Pencil), std::optional {Tool::Brush});
+        QCOMPARE(toolForKey('U', Tool::Rectangle), std::optional {Tool::Ellipse});
+        QCOMPARE(toolForKey('U', Tool::Ellipse), std::optional {Tool::Line});
+        QCOMPARE(toolForKey('G', Tool::Brush), std::optional {Tool::Fill});
+        QCOMPARE(toolForKey('Q', Tool::Brush), std::nullopt);
+    }
+
+    void onlyTheShapeToolsHaveAShape()
+    {
+        QCOMPARE(shapeOf(Tool::Ellipse), std::optional {ShapeKind::Ellipse});
+        QCOMPARE(shapeOf(Tool::Gradient), std::nullopt);
+    }
+
     void toleranceStartsAs1xAndStaysInAByte()
     {
         ToolSettings tools;

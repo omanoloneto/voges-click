@@ -19,6 +19,8 @@ add_library(click_domain STATIC
     layer_merge.cpp
     layer_merge.h
     layer_room.h
+    marks.cpp
+    marks.h
     layer.h
     numeric.h
     opaque_bounds.cpp

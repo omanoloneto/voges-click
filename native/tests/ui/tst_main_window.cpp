@@ -9,6 +9,7 @@
 #include "ui/picture_editor.h"
 
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QListWidget>
 #include <QMenu>
@@ -683,6 +684,71 @@ private Q_SLOTS:
         QCOMPARE(window.editor().picture().layers().front().pixels.pixel(1919, 1079), red);
         action(window, u"undoAction"_s)->trigger();
         QCOMPARE(window.editor().picture().layers().front().pixels.pixel(0, 0), white);
+    }
+
+    void lettersThatShareToolsTakeTurns()
+    {
+        World world;
+        const MainWindow window(world.services());
+        const auto press = [&window](const QString &key) {
+            window.findChild<QAction *>(u"toolKey_"_s + key)->trigger();
+            return window.editor().tools().tool();
+        };
+        QCOMPARE(press(u"U"_s), Tool::Line);
+        QCOMPARE(press(u"U"_s), Tool::Rectangle);
+        QCOMPARE(press(u"U"_s), Tool::Ellipse);
+        QCOMPARE(press(u"B"_s), Tool::Brush);
+        QCOMPARE(press(u"B"_s), Tool::Pencil);
+        QCOMPARE(press(u"G"_s), Tool::Fill);
+        QCOMPARE(press(u"G"_s), Tool::Gradient);
+        QVERIFY(action(window, u"gradientAction"_s)->isChecked());
+    }
+
+    void aRectangleIsDrawnByDraggingAndIsOneStep()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        action(window, u"rectangleAction"_s)->trigger();
+        window.findChild<QCheckBox *>(u"toolFilled"_s)->setChecked(true);
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mousePress(&canvas, Qt::LeftButton, {}, middle);
+        QTest::mouseMove(&canvas, middle + QPoint(30, 20));
+        QTest::mouseMove(&canvas, middle + QPoint(60, 40));
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(60, 40));
+
+        QVERIFY(action(window, u"undoAction"_s)->isEnabled());
+        const auto &pixels = window.editor().picture().layers().front().pixels;
+        // em 100% a figura de 1920 × 1080 fica no meio da vista
+        QCOMPARE(pixels.pixel(960 + 30, 540 + 20), black);
+        QCOMPARE(pixels.pixel(960 + 80, 540 + 20), white);
+    }
+
+    void aGradientFillsTheLayerFromTheForegroundToTheBackground()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        action(window, u"gradientAction"_s)->trigger();
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mousePress(&canvas, Qt::LeftButton, {}, middle - QPoint(100, 0));
+        QTest::mouseMove(&canvas, middle + QPoint(100, 0));
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(100, 0));
+
+        QVERIFY(action(window, u"undoAction"_s)->isEnabled());
+        const auto &pixels = window.editor().picture().layers().front().pixels;
+        QCOMPARE(pixels.pixel(0, 0), black);
+        QCOMPARE(pixels.pixel(1919, 1079), white);
+        action(window, u"undoAction"_s)->trigger();
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
     }
 
 private:
