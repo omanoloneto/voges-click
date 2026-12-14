@@ -797,8 +797,9 @@ private Q_SLOTS:
         QVERIFY(selection != nullptr);
         // o meio da vista cai a meio pixel de (960, 540) conforme o tamanho do canvas em cada
         // sistema
-        QCOMPARE(selection->bounds().width(), 40);
-        QCOMPARE(selection->bounds().height(), 30);
+        // a caixa cresce até pixels inteiros: um começo no meio de um pixel ganha uma coluna
+        QVERIFY(selection->bounds().width() == 40 || selection->bounds().width() == 41);
+        QVERIFY(selection->bounds().height() == 30 || selection->bounds().height() == 31);
         QVERIFY(std::abs(selection->bounds().left - 960) <= 1);
         QVERIFY(std::abs(selection->bounds().top - 540) <= 1);
         QVERIFY(action(window, u"deleteSelectionAction"_s)->isEnabled());
