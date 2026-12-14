@@ -173,11 +173,11 @@ void ColorPanel::chooseColor(bool background)
         return;
     }
     const domain::Rgba color = *chosen;
-    m_editor.changeTools([color, background](application::ToolSettings &tools) {
+    m_editor.changeTools([color, background](application::ToolSettings &settings) {
         if (background) {
-            tools.setBackground(color);
+            settings.setBackground(color);
         } else {
-            tools.setForeground(color);
+            settings.setForeground(color);
         }
     });
 }
