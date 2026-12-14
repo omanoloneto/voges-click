@@ -47,6 +47,8 @@ public:
     {
         return m_selectionDrag;
     }
+    // Vazia tira a seleção.
+    void select(std::optional<domain::Selection> selection);
     void selectAll();
     void deselect();
     void invertSelection();

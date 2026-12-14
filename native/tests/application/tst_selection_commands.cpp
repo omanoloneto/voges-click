@@ -116,6 +116,52 @@ private Q_SLOTS:
         QCOMPARE(filled->pixels.pixel(9, 19), red);
         QCOMPARE(filled->pixels.pixel(10, 0), white);
     }
+    void aCopyIsTheSelectedPartAndClearOutside()
+    {
+        const PictureHistory history(whiteSheet());
+        const auto round =
+            *Selection::ellipse(20, 20, {.left = 0, .top = 0, .right = 10, .bottom = 10});
+        const Piece piece = selectedPiece(history, &round);
+        QCOMPARE(piece.left, 0);
+        QCOMPARE(piece.pixels.width(), 10);
+        QCOMPARE(piece.pixels.pixel(5, 5), white);
+        QCOMPARE(piece.pixels.pixel(0, 0).a, std::uint8_t {0});
+        QCOMPARE(selectedPiece(history, nullptr).pixels.width(), 20);
+    }
+
+    void aPasteGoesOnANewLayerAboveTheActive()
+    {
+        PictureHistory history(whiteSheet());
+        RgbaImage dot(2, 2);
+        dot.setPixel(0, 0, red);
+        QVERIFY(pasteAsLayer(history, {.pixels = dot, .left = 4, .top = 6}, "Pasted"));
+        QCOMPARE(history.picture().layers().size(), std::size_t {2});
+        QCOMPARE(history.activeLayer().name, std::string("Pasted"));
+        QCOMPARE(history.activeLayer().bounds(),
+            (PixelRect {.left = 4, .top = 6, .right = 6, .bottom = 8}));
+    }
+
+    void ctrlJWithoutASelectionCopiesTheLayer()
+    {
+        PictureHistory history(whiteSheet());
+        QVERIFY(layerFromSelection(history, nullptr, "unused"));
+        QCOMPARE(history.activeLayer().name, std::string("Layer"));
+        const Selection inside = leftHalf();
+        QVERIFY(layerFromSelection(history, &inside, "Piece"));
+        QCOMPARE(history.activeLayer().bounds(), inside.bounds());
+    }
+
+    void croppingKeepsWhatIsOutsideInTheLayers()
+    {
+        PictureHistory history(whiteSheet());
+        QVERIFY(cropTo(history, {.left = 5, .top = 5, .right = 15, .bottom = 25}));
+        QCOMPARE(history.picture().width(), 10);
+        QCOMPARE(history.picture().height(), 15);
+        QCOMPARE(history.activeLayer().offsetX, -5);
+        QCOMPARE(history.activeLayer().pixels.width(), 20);
+        QVERIFY(!cropTo(history, {.left = 0, .top = 0, .right = 10, .bottom = 15}));
+        QVERIFY(!cropTo(history, {.left = 40, .top = 40, .right = 50, .bottom = 50}));
+    }
 };
 
 QTEST_GUILESS_MAIN(SelectionCommandsTest)

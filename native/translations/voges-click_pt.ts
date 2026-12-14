@@ -169,6 +169,10 @@
         <translation>Camada %1</translation>
     </message>
     <message>
+        <source>There is no picture to paste.</source>
+        <translation>Não há imagem para colar.</translation>
+    </message>
+    <message>
         <source>&amp;File</source>
         <translation>&amp;Arquivo</translation>
     </message>
@@ -343,6 +347,26 @@
     <message>
         <source>Fill with the &amp;background color</source>
         <translation>Preencher com a cor de &amp;fundo</translation>
+    </message>
+    <message>
+        <source>Cu&amp;t</source>
+        <translation>Recor&amp;tar</translation>
+    </message>
+    <message>
+        <source>&amp;Copy</source>
+        <translation>&amp;Copiar</translation>
+    </message>
+    <message>
+        <source>&amp;Paste</source>
+        <translation>Co&amp;lar</translation>
+    </message>
+    <message>
+        <source>&amp;Image</source>
+        <translation>&amp;Imagem</translation>
+    </message>
+    <message>
+        <source>&amp;Crop to selection</source>
+        <translation>&amp;Cortar na seleção</translation>
     </message>
     <message>
         <source>S&amp;wap colors</source>
