@@ -5,7 +5,6 @@
 #include <QMessageBox>
 #include <QStringList>
 
-#include <algorithm>
 
 using namespace Qt::StringLiterals;
 
@@ -64,10 +63,13 @@ std::optional<ChosenFile> DialogPrompts::chooseSaveFile(
     if (path.isEmpty()) {
         return std::nullopt;
     }
-    const auto *const chosen = std::ranges::find_if(application::saveFormats,
-        [&](application::SaveFormat each) { return filterOf(each) == selected; });
-    return ChosenFile {
-        .path = path, .format = chosen == application::saveFormats.end() ? format : *chosen};
+    application::SaveFormat chosen = format;
+    for (const application::SaveFormat each : application::saveFormats) {
+        if (filterOf(each) == selected) {
+            chosen = each;
+        }
+    }
+    return ChosenFile {.path = path, .format = chosen};
 }
 
 void DialogPrompts::warn(QWidget *parent, const QString &title, const QString &message)
