@@ -5,7 +5,6 @@
 #include <QMessageBox>
 #include <QStringList>
 
-
 using namespace Qt::StringLiterals;
 
 namespace click::ui {
