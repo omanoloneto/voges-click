@@ -19,7 +19,9 @@
 #include <cstring>
 #include <map>
 #include <rhi/qrhi.h>
+#include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -40,6 +42,9 @@ constexpr quint32 uniformBytes = 80;
 constexpr float checkerSide = 8;
 // o Ctrl + roda do 1.x: cada passo da roda é um pouco de zoom
 constexpr double wheelZoomBase = 1.002;
+// 8 MB por quadro: mais que isso, copiar para a GPU e gerar as reduções passa do
+// quadro; e abrir uma figura grande não junta cópias da figura inteira para enviar
+constexpr std::size_t uploadsPerFrame = 32;
 
 // o cinza em volta da figura
 QColor around()
@@ -92,18 +97,23 @@ void addQuad(std::vector<float> &vertices, const domain::Rect &area, float opaci
 
 // Tudo o que mora na GPU. Só este arquivo conhece a QRhi.
 struct CanvasView::Gpu {
-    // Um tile de uma camada, na GPU. source é o tile da figura que ele mostra:
-    // enquanto for o mesmo objeto, a textura não precisa ser enviada de novo.
+    // Um tile da figura, na GPU. Tiles nunca mudam: enquanto o mesmo objeto
+    // estiver na figura, a textura dele serve, seja qual for a camada ou o lugar.
     struct Tile {
-        const domain::Tile *source = nullptr;
+        // segura os pixels: enquanto a textura existir, o endereço é só deste tile
+        domain::TiledImage::SharedTile source;
         std::unique_ptr<QRhiTexture> texture;
         std::unique_ptr<QRhiShaderResourceBindings> smooth;
         std::unique_ptr<QRhiShaderResourceBindings> sharp;
         // com o que já foi composto embaixo, lido de um dos dois alvos
         std::array<std::unique_ptr<QRhiShaderResourceBindings>, 4> over;
     };
-    // por camada, os tiles pelo lugar do canto deles na imagem da camada
-    using LayerTiles = std::map<std::pair<int, int>, Tile>;
+    // onde o canto de um tile fica na figura
+    struct Placed {
+        int left = 0;
+        int top = 0;
+        Tile *tile = nullptr;
+    };
 
     // Um dos dois alvos em que as camadas são compostas, do tamanho da tela:
     // fresh começa limpo, kept continua o que já estava nele.
@@ -133,7 +143,9 @@ struct CanvasView::Gpu {
     std::unique_ptr<QRhiGraphicsPipeline> overPipeline;
     std::unique_ptr<QRhiGraphicsPipeline> copyPipeline;
     std::unique_ptr<QRhiGraphicsPipeline> picturePipeline;
-    std::unordered_map<int, LayerTiles> layers;
+    std::unordered_map<const domain::Tile *, Tile> textures;
+    std::optional<domain::Document> shown;
+    std::unordered_map<int, std::vector<Placed>> layers;
 
     [[nodiscard]] QRhiShaderResourceBinding viewBinding() const
     {
@@ -267,62 +279,88 @@ struct CanvasView::Gpu {
             target.reading.reset(
                 bindings({viewBinding(), textureAt(2, target.texture.get(), exactSampler.get())}));
         }
-        for (auto &[id, tiles] : layers) {
-            for (auto &[corner, tile] : tiles) {
-                for (auto &over : tile.over) {
-                    over.reset();
-                }
+        for (auto &[source, tile] : textures) {
+            for (auto &over : tile.over) {
+                over.reset();
             }
         }
     }
 
-    // Manda para a GPU os tiles que não são mais os mesmos objetos, e solta os
-    // que sumiram. A conversão dos pixels roda nos núcleos todos.
-    void sync(const domain::Document &shown, QRhiResourceUpdateBatch *updates)
+    // Passa a mostrar next. Manda para a GPU no máximo uploadsPerFrame tiles
+    // que ela ainda não tem; no lugar de cada um que ficou para depois aparece
+    // o que estava ali. Devolve se ainda falta enviar algum.
+    bool sync(const domain::Document &next, QRhiResourceUpdateBatch *updates)
     {
-        std::unordered_map<int, LayerTiles> next;
-        std::vector<std::pair<Tile *, const domain::Tile *>> changed;
-        for (const domain::Layer &layer : shown.layers()) {
-            LayerTiles &before = layers[layer.id];
-            LayerTiles &after = next[layer.id];
+        for (const domain::Layer &layer : next.layers()) {
             for (const auto &placed : layer.pixels.placedTiles()) {
-                const std::pair corner {placed.left, placed.top};
-                Tile tile;
-                if (auto found = before.find(corner); found != before.end()) {
-                    tile = std::move(found->second);
-                }
-                const bool stale = tile.source != placed.tile;
-                Tile &kept = after.emplace(corner, std::move(tile)).first->second;
-                if (stale) {
-                    changed.emplace_back(&kept, placed.tile);
+                textures.try_emplace(placed.tile.get()).first->second.source = placed.tile;
+            }
+        }
+        std::vector<Tile *> missing;
+        for (auto &[source, tile] : textures) {
+            if (tile.texture == nullptr) {
+                missing.push_back(&tile);
+            }
+        }
+        const bool more = missing.size() > uploadsPerFrame;
+        if (more) {
+            missing.resize(uploadsPerFrame);
+        }
+        const auto images = QtConcurrent::blockingMapped<QList<QImage>>(
+            missing, [](const Tile *tile) { return premultiplied(*tile->source); });
+        for (std::size_t index = 0; index < missing.size(); ++index) {
+            upload(*missing[index], images.at(static_cast<qsizetype>(index)), updates);
+        }
+        place(next, more);
+        return more;
+    }
+
+    // Onde cada tile de next aparece; um que ainda não está na GPU mostra o
+    // tile que estava no mesmo lugar da mesma camada. Solta o resto.
+    void place(const domain::Document &next, bool partly)
+    {
+        std::map<std::tuple<int, int, int>, Tile *> before;
+        if (partly) {
+            for (const auto &[id, placed] : layers) {
+                for (const Placed &tile : placed) {
+                    before.emplace(std::tuple {id, tile.left, tile.top}, tile.tile);
                 }
             }
         }
-        layers = std::move(next);
-        const auto images = QtConcurrent::blockingMapped<QList<QImage>>(
-            changed, [](const std::pair<Tile *, const domain::Tile *> &item) {
-                return premultiplied(*item.second);
-            });
-        for (qsizetype index = 0; index < images.size(); ++index) {
-            const auto &[tile, source] = changed[toSize(static_cast<int>(index))];
-            upload(*tile, *source, images[index], updates);
+        std::unordered_map<int, std::vector<Placed>> after;
+        std::unordered_set<const domain::Tile *> used;
+        for (const domain::Layer &layer : next.layers()) {
+            std::vector<Placed> &placed = after[layer.id];
+            for (const auto &tile : layer.pixels.placedTiles()) {
+                const int left = layer.offsetX + tile.left;
+                const int top = layer.offsetY + tile.top;
+                used.insert(tile.tile.get());
+                Tile *shows = &textures.at(tile.tile.get());
+                if (shows->texture == nullptr) {
+                    const auto found = before.find({layer.id, left, top});
+                    if (found == before.end()) {
+                        continue;
+                    }
+                    shows = found->second;
+                    used.insert(shows->source.get());
+                }
+                placed.push_back({.left = left, .top = top, .tile = shows});
+            }
         }
+        layers = std::move(after);
+        shown = next;
+        std::erase_if(textures, [&used](const auto &entry) { return !used.contains(entry.first); });
     }
 
-    void upload(Tile &tile, const domain::Tile &source, const QImage &pixels,
-        QRhiResourceUpdateBatch *updates) const
+    void upload(Tile &tile, const QImage &pixels, QRhiResourceUpdateBatch *updates) const
     {
-        if (tile.texture == nullptr) {
-            tile.texture.reset(
-                rhi->newTexture(QRhiTexture::RGBA8, QSize(source.width(), source.height()), 1,
-                    QRhiTexture::MipMapped | QRhiTexture::UsedWithGenerateMips));
-            tile.texture->create();
-            tile.smooth.reset(
-                bindings({viewBinding(), textureAt(1, tile.texture.get(), smoothSampler.get())}));
-            tile.sharp.reset(
-                bindings({viewBinding(), textureAt(1, tile.texture.get(), sharpSampler.get())}));
-        }
-        tile.source = &source;
+        tile.texture.reset(rhi->newTexture(QRhiTexture::RGBA8, pixels.size(), 1,
+            QRhiTexture::MipMapped | QRhiTexture::UsedWithGenerateMips));
+        tile.texture->create();
+        tile.smooth.reset(
+            bindings({viewBinding(), textureAt(1, tile.texture.get(), smoothSampler.get())}));
+        tile.sharp.reset(
+            bindings({viewBinding(), textureAt(1, tile.texture.get(), sharpSampler.get())}));
         updates->uploadTexture(tile.texture.get(), pixels);
         updates->generateMips(tile.texture.get());
     }
@@ -339,12 +377,14 @@ struct CanvasView::Gpu {
         std::vector<Draw> draws;
     };
 
-    std::vector<Run> collect(const domain::Document &shown, const domain::Rect &visible, bool sharp,
-        std::vector<float> &vertices)
+    std::vector<Run> collect(const domain::Rect &visible, bool sharp, std::vector<float> &vertices)
     {
         std::vector<Run> runs(1);
+        if (!shown.has_value()) {
+            return runs;
+        }
         const auto side = static_cast<double>(domain::tileSize);
-        for (const domain::Layer &layer : shown.layers()) {
+        for (const domain::Layer &layer : shown->layers()) {
             if (!layer.visible || layer.opacity <= 0) {
                 continue;
             }
@@ -352,11 +392,11 @@ struct CanvasView::Gpu {
             if (!normal) {
                 runs.push_back({.over = true, .draws = {}});
             }
-            for (auto &[corner, tile] : layers[layer.id]) {
-                const domain::Rect area {.left = static_cast<double>(layer.offsetX + corner.first),
-                    .top = static_cast<double>(layer.offsetY + corner.second),
-                    .right = layer.offsetX + corner.first + side,
-                    .bottom = layer.offsetY + corner.second + side};
+            for (const Placed &placed : layers[layer.id]) {
+                const domain::Rect area {.left = static_cast<double>(placed.left),
+                    .top = static_cast<double>(placed.top),
+                    .right = placed.left + side,
+                    .bottom = placed.top + side};
                 if (area.right <= visible.left || area.left >= visible.right
                     || area.bottom <= visible.top || area.top >= visible.bottom) {
                     continue;
@@ -364,6 +404,7 @@ struct CanvasView::Gpu {
                 const auto first = static_cast<quint32>(vertices.size() / floatsPerVertex);
                 addQuad(vertices, area, static_cast<float>(layer.opacity),
                     static_cast<float>(std::to_underlying(layer.blend)));
+                Tile &tile = *placed.tile;
                 QRhiShaderResourceBindings *bindings = sharp ? tile.sharp.get() : tile.smooth.get();
                 runs.back().draws.push_back({.bindings = bindings, .tile = &tile, .first = first});
             }
@@ -562,8 +603,10 @@ void CanvasView::render(QRhiCommandBuffer *commands)
     Gpu &gpu = *m_gpu;
     QRhiResourceUpdateBatch *updates = gpu.rhi->nextResourceUpdateBatch();
     if (m_changed && m_picture.has_value()) {
-        gpu.sync(*m_picture, updates);
-        m_changed = false;
+        m_changed = gpu.sync(*m_picture, updates);
+        if (m_changed) {
+            update();
+        }
     }
     const QSize pixels = renderTarget()->pixelSize();
     const double ratio = pixels.width() / std::max(1.0, static_cast<double>(width()));
@@ -573,17 +616,16 @@ void CanvasView::render(QRhiCommandBuffer *commands)
     // de perto os pixels aparecem como quadrados; de longe, misturados
     const bool sharp = m_viewport.zoom() * ratio >= 1;
     std::vector<float> vertices;
-    std::vector<Gpu::Run> runs(1);
+    std::vector<Gpu::Run> runs = gpu.collect(m_viewport.visiblePicture(), sharp, vertices);
     QSizeF size;
-    if (m_picture.has_value()) {
-        runs = gpu.collect(*m_picture, m_viewport.visiblePicture(), sharp, vertices);
-        size = QSizeF(m_picture->width(), m_picture->height());
+    if (gpu.shown.has_value()) {
+        size = QSizeF(gpu.shown->width(), gpu.shown->height());
     }
     gpu.uploadQuads(vertices, size, updates);
     const QRhiViewport viewport(
         0, 0, static_cast<float>(pixels.width()), static_cast<float>(pixels.height()));
     const int composed = gpu.compose(commands, runs, sharp, viewport, updates);
-    gpu.present(commands, renderTarget(), composed, viewport, m_picture.has_value());
+    gpu.present(commands, renderTarget(), composed, viewport, gpu.shown.has_value());
     Q_EMIT frameShown();
 }
 

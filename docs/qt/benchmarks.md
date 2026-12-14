@@ -53,31 +53,35 @@ The check the [engineering rules](engineering-rules.md#performance) ask for, fai
 
 ```sh
 cmake --preset release && cmake --build --preset release
-./build/release/benchmarks/bench_canvas fit actual view    # with the window in front
+MallocLargeCache=0 ./build/release/benchmarks/bench_canvas fit actual view    # with the window in front
 ```
 
-On 2026-12-09, MacBook Pro M1 Pro, 1280 × 860 at 1x on a 60 Hz display, Metal. **The Mac was in use while it ran** (an Android emulator and other apps, load average around 16), so these are not the numbers that decide M3; they show where the work stands. Time from one frame to the next in ms; 16.7 is the pace of the display.
+`MallocLargeCache=0` turns off the cache macOS keeps of large blocks after they are freed. Opening a picture builds a whole image for each layer and then cuts it into tiles; on macOS 26 the allocator keeps those freed images (346 MB with the benchmark picture) and `malloc_zone_pressure_relief` does not give them back. Without the variable the footprint after opening is 1728 MB instead of 1322 MB; the fix that needs no variable is reading straight into tiles.
+
+On 2026-12-14, MacBook Pro M1 Pro, 1280 × 860 at 1x on a 60 Hz display, Metal. **The Mac was in use while it ran** (Godot, a sync and other apps, load average 18 to 25), so these are not the numbers that decide M3; they show where the work stands. Average time from one frame to the next in ms; 16.7 is the pace of the display. With that load a step has an odd slow frame now and then (up to 75 ms once), which the averages hide; the idle Mac will say whether they are the load or the canvas.
 
 | Step | 1.x "Now", whole picture | 2.0, whole picture | 1.x "Now", 100% | 2.0, 100% |
 | --- | --- | --- | --- | --- |
-| Brush, 40 px soft, small layer | 16.5 | 16.6 | 16.5 | 16.7 |
-| Brush, 400 px soft, 4096 px layer | 16.5 | 23.8 to 28.2 | 16.5 | 18.4 |
-| Pencil, 12 px, background | 16.5 | 16.7 | 16.5 | 16.7 |
-| Eraser, 80 px hard, background | 16.5 | 16.7 | 16.5 | 16.7 |
-| Undo, four times | 14.9 | 21.7 to 40.5 | 15.1 | 16.1 |
-| Redo, four times | 15.0 | 26.5 to 34.1 | 14.8 | 16.2 |
-| Layer opacity slider | 16.4 | 16.7 | 16.4 | 16.7 |
+| Brush, 40 px soft, small layer | 16.5 | 16.7 | 16.5 | 16.7 |
+| Brush, 400 px soft, 4096 px layer | 16.5 | 16.7 | 16.5 | 18.1 |
+| Pencil, 12 px, background | 16.5 | 16.9 | 16.5 | 16.7 |
+| Eraser, 80 px hard, background | 16.5 | 16.7 | 16.5 | 16.6 |
+| Undo, four times | 14.9 | 16.3 | 15.1 | 16.7 |
+| Redo, four times | 15.0 | 16.7 | 14.8 | 16.7 |
+| Layer opacity slider | 16.4 | 16.6 | 16.4 | 16.6 |
 | Letting go of a stroke | 37 to 54 ms | 50 ms | 37 to 53 ms | 50 ms |
 | Zoom from the whole picture to 100% | 17.8 | 16.4 | | |
 | Pan at 100% | 16.5 | 16.7 | | |
-| Zoom 100% to 800% | 15.5 | 16.3 | | |
-| Zoom 800% back to the whole picture | 16.3 | 16.8 to 25.0 | | |
-| Footprint with the picture open | 1195 MB | 1577 to 2450 MB | | |
+| Zoom 100% to 800% | 15.5 | 16.6 | | |
+| Zoom 800% back to the whole picture | 16.3 | 16.8 | | |
+| Footprint with the picture open | 1195 MB | 1322 to 1390 MB | | |
 
 How the canvas got here:
 
 - **Compositing on the CPU was the wall.** The first canvas composited the layers on the CPU and sent the composited tiles to the graphics card: the opacity slider took 504 ms a frame, undo 259 ms, the 400 px brush 33 ms.
 - **The graphics card composites now.** Every tile of every layer is a texture, sent once and again only when that tile changes. The slider went to 16.7 ms.
 - **The work of a stroke and of an undo runs on all cores.** The 400 px brush paints each tile of the layer it touches on a core of its own, and the tiles to send are converted on all cores.
+- **A texture belongs to a tile, not to a place.** The canvas kept textures by where a tile sat in its layer. A stroke grows the layer to the whole picture, which moves every tile, so the first move of the 400 px brush sent all 183 tiles of the layer again, and undo sent them back. Now a texture stays as long as its tile is in the picture, wherever it is.
+- **At most 32 tiles go to the graphics card in a frame.** Copying more and making their smaller versions took longer than a frame: undo and redo sent up to 128. A tile that has to wait shows what was in its place until then, so a large undo appears over a few frames. Opening the picture is the same: it appears in 64 frames instead of freezing the window for half a second, and it no longer holds a copy of every tile at once to send.
 
-What is still above 1.x: the 400 px soft brush and undo and redo with the whole picture on the screen, and the memory, which keeps every tile both in memory and on the graphics card.
+What is still above 1.x: the 400 px brush at 100% now and then, and the memory, about 130 MB above, because every tile is kept both in memory and on the graphics card.

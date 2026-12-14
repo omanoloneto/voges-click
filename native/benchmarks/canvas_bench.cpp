@@ -109,6 +109,14 @@ public:
         }
     }
 
+    // Espera a tela mostrar a figura de agora.
+    void settle()
+    {
+        while (!m_canvas.isUpToDate()) {
+            frame();
+        }
+    }
+
     void step(const std::string &name, const std::function<void()> &run)
     {
         frame(2);
@@ -278,6 +286,7 @@ void check(Bench &bench, const domain::Document &picture, QPointF center)
     const QPointF middle(bench.canvas().width() / 2.0, bench.canvas().height() / 2.0);
     bench.centerOn(QPointF(std::floor(center.x()) + middle.x() - std::floor(middle.x()),
         std::floor(center.y()) + middle.y() - std::floor(middle.y())));
+    bench.settle();
     bench.frame(3);
     const QImage shown = bench.canvas().grabFramebuffer().convertToFormat(QImage::Format_RGBA8888);
     const double ratio = shown.width() / static_cast<double>(bench.canvas().width());
@@ -360,7 +369,7 @@ int run(int argc, char **argv)
             .c_str());
     bench.step("open the picture", [&] {
         bench.editor().open(picture);
-        bench.frame(3);
+        bench.settle();
     });
     bench.centerOn(middle);
     const double fit = bench.canvas().zoom();

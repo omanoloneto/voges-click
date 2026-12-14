@@ -3,6 +3,7 @@
 
 #include <QTest>
 
+#include <optional>
 #include <set>
 
 using namespace click::domain;
@@ -281,6 +282,16 @@ private Q_SLOTS:
         QCOMPARE(placed.front().left, 256 + 10);
         QCOMPARE(placed.front().top, 0);
         QCOMPARE(placed.front().tile->pixel(300 + 10 - placed.front().left, 10), red);
+    }
+
+    void aPlacedTileKeepsItsPixelsAfterTheImageIsGone()
+    {
+        RgbaImage dot(1, 1);
+        dot.setPixel(0, 0, red);
+        std::optional<TiledImage> image = TiledImage::transparent(300, 300).patched(dot, 5, 6);
+        const auto placed = image->placedTiles();
+        image.reset();
+        QCOMPARE(placed.front().tile->pixel(5, 6), red);
     }
 };
 

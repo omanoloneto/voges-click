@@ -42,12 +42,15 @@ public:
     // Os tiles que existem, linha a linha; o mesmo tile pode aparecer mais de uma vez.
     [[nodiscard]] std::vector<const Tile *> tiles() const;
 
+    using SharedTile = std::shared_ptr<const Tile>;
+
     // Um tile e onde o canto de cima à esquerda dele fica na imagem; pode ficar
-    // à esquerda ou acima dela, e o que passa da imagem é transparente.
+    // à esquerda ou acima dela, e o que passa da imagem é transparente. Quem
+    // guarda tile mantém os pixels vivos depois que a imagem some.
     struct PlacedTile {
         int left = 0;
         int top = 0;
-        const Tile *tile = nullptr;
+        SharedTile tile;
     };
     [[nodiscard]] std::vector<PlacedTile> placedTiles() const;
 
@@ -79,8 +82,6 @@ public:
     [[nodiscard]] std::optional<PixelRect> opaqueBounds() const;
 
 private:
-    using SharedTile = std::shared_ptr<const Tile>;
-
     TiledImage(int width, int height, int startX, int startY);
 
     [[nodiscard]] int rows() const noexcept;
