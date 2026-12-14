@@ -123,6 +123,10 @@ void PictureEditor::press(QPointF at, qreal pressure)
         fill(at);
         return;
     }
+    if (tool == application::Tool::Text) {
+        Q_EMIT textRequested(at);
+        return;
+    }
     if (tool == application::Tool::Gradient || application::shapeOf(tool).has_value()) {
         const domain::Point start = pointOf(at);
         m_markStart =

@@ -16,6 +16,22 @@
         <translation>Guardar imagen</translation>
     </message>
     <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>What to write</source>
+        <translation>Escribe el texto</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Negrita</translation>
+    </message>
+    <message>
+        <source>Size:</source>
+        <translation>Tamaño:</translation>
+    </message>
+    <message>
         <source>Rename layer</source>
         <translation>Cambiar nombre de la capa</translation>
     </message>
@@ -283,6 +299,10 @@
     <message>
         <source>Elli&amp;pse</source>
         <translation>&amp;Elipse</translation>
+    </message>
+    <message>
+        <source>Te&amp;xt</source>
+        <translation>Te&amp;xto</translation>
     </message>
     <message>
         <source>S&amp;wap colors</source>

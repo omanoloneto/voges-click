@@ -1,6 +1,7 @@
 #include "app/version.h"
 #include "application/language_choice.h"
 #include "infrastructure/image_files.h"
+#include "infrastructure/qt_text_renderer.h"
 #include "infrastructure/settings_language_store.h"
 #include "infrastructure/thread_pool_workers.h"
 #include "ui/dialog_prompts.h"
@@ -43,12 +44,14 @@ int run(int argc, char **argv)
     click::ui::InterfaceTranslator translator;
     const click::infrastructure::ImageFileReader pictureReader;
     const click::infrastructure::ImageFileWriter pictureWriter;
+    const click::infrastructure::QtTextRenderer textRenderer;
     click::infrastructure::ThreadPoolWorkers workers;
     click::ui::DialogPrompts prompts;
     click::ui::MainWindow window({.languages = languages,
         .translator = translator,
         .reader = pictureReader,
         .writer = pictureWriter,
+        .text = textRenderer,
         .workers = workers,
         .prompts = prompts});
     // um arquivo dado na linha de comando abre de uma vez

@@ -59,6 +59,8 @@ Q_SIGNALS:
     void historyChanged();
     // a ferramenta, as opções dela ou as cores mudaram
     void toolsChanged();
+    // um clique com a ferramenta de texto, em pixels da figura
+    void textRequested(QPointF picturePoint);
 
 private:
     void press(QPointF at, qreal pressure);

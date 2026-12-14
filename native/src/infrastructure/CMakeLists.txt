@@ -10,6 +10,10 @@ qt_add_library(click_infrastructure STATIC
     psd_reader.h
     psd_writer.cpp
     psd_writer.h
+    qimage_pixels.cpp
+    qimage_pixels.h
+    qt_text_renderer.cpp
+    qt_text_renderer.h
     settings_language_store.cpp
     thread_pool_workers.cpp
     thread_pool_workers.h

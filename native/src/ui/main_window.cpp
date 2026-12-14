@@ -129,6 +129,7 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     , m_translator(services.translator)
     , m_reader(services.reader)
     , m_writer(services.writer)
+    , m_text(services.text)
     , m_prompts(services.prompts)
     , m_tabs(new QTabBar(this))
     , m_canvas(new CanvasView(this))
@@ -167,6 +168,7 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     buildLayerMenu();
     connect(m_editor, &PictureEditor::historyChanged, this, &MainWindow::refreshHistory);
     connect(m_canvas, &CanvasView::zoomChanged, this, &MainWindow::showStatus);
+    connect(m_editor, &PictureEditor::textRequested, this, &MainWindow::addText);
     connect(m_tabs, &QTabBar::currentChanged, this, [this](int index) {
         if (!m_refreshingTabs && index >= 0) {
             m_pictures->activate(static_cast<std::size_t>(index));
@@ -336,8 +338,9 @@ void MainWindow::buildEditMenus()
     m_lineAction = tool(u"lineAction"_s, application::Tool::Line);
     m_rectangleAction = tool(u"rectangleAction"_s, application::Tool::Rectangle);
     m_ellipseAction = tool(u"ellipseAction"_s, application::Tool::Ellipse);
+    m_textAction = tool(u"textAction"_s, application::Tool::Text);
     // a letra escolhe a ferramenta, e as que dividem a letra se revezam, com ou sem Shift
-    for (const char letter : {'I', 'B', 'E', 'G', 'U'}) {
+    for (const char letter : {'I', 'B', 'E', 'G', 'U', 'T'}) {
         auto *key = new QAction(this);
         key->setObjectName(u"toolKey_"_s + QChar::fromLatin1(letter));
         const auto code = static_cast<Qt::Key>(Qt::Key_A + (letter - 'A'));
@@ -467,6 +470,22 @@ void MainWindow::addLayer()
     });
 }
 
+void MainWindow::addText(QPointF at)
+{
+    const auto request = m_prompts.askText(this);
+    if (!request.has_value()) {
+        return;
+    }
+    const std::string text = request->text.toStdString();
+    const application::TextStyle style {.size = static_cast<double>(request->size),
+        .bold = request->bold,
+        .color = m_editor->tools().foreground()};
+    const domain::Point point {.x = at.x(), .y = at.y()};
+    m_editor->apply([this, &text, &style, point](application::PictureHistory &history) {
+        return application::addTextLayer(history, m_text, text, point, style);
+    });
+}
+
 void MainWindow::renameLayer()
 {
     const domain::Layer &layer = m_editor->history().activeLayer();
@@ -515,6 +534,7 @@ void MainWindow::retranslate()
     m_lineAction->setText(tr("L&ine"));
     m_rectangleAction->setText(tr("&Rectangle"));
     m_ellipseAction->setText(tr("Elli&pse"));
+    m_textAction->setText(tr("Te&xt"));
     m_swapColorsAction->setText(tr("S&wap colors"));
     m_resetColorsAction->setText(tr("&Default colors"));
     m_layerMenu->setTitle(tr("&Layer"));

@@ -1,6 +1,7 @@
 #include "application/fake_language_store.h"
 #include "application/fake_picture_reader.h"
 #include "application/fake_picture_writer.h"
+#include "application/fake_text_renderer.h"
 #include "application/language_choice.h"
 #include "ui/canvas_view.h"
 #include "ui/fake_prompts.h"
@@ -44,6 +45,7 @@ struct World {
             .translator = translator,
             .reader = reader,
             .writer = writer,
+            .text = text,
             .workers = workers,
             .prompts = prompts};
     }
@@ -53,6 +55,7 @@ struct World {
     InterfaceTranslator translator;
     FakePictureReader reader;
     FakePictureWriter writer;
+    FakeTextRenderer text;
     SequentialWorkers workers;
     FakePrompts prompts;
 };
@@ -749,6 +752,27 @@ private Q_SLOTS:
         QCOMPARE(pixels.pixel(1919, 1079), white);
         action(window, u"undoAction"_s)->trigger();
         QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
+    }
+
+    void theTextToolWritesWhereTheClickIsOnANewLayer()
+    {
+        World world;
+        world.prompts.textAnswer = TextRequest {.text = u"Olá"_s, .size = 30, .bold = true};
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        window.findChild<QAction *>(u"toolKey_T"_s)->trigger();
+        QCOMPARE(window.editor().tools().tool(), Tool::Text);
+        CanvasView &canvas = window.canvas();
+        QTest::mouseClick(
+            &canvas, Qt::LeftButton, {}, QPoint(canvas.width() / 2, canvas.height() / 2));
+
+        QCOMPARE(world.text.asked, std::string("Olá"));
+        QCOMPARE(world.text.askedStyle.size, 30.0);
+        QCOMPARE(layerNames(window), (QStringList {u"Olá"_s, u"Background"_s}));
+        QCOMPARE(window.editor().history().activeLayer().offsetX, 960);
     }
 
 private:

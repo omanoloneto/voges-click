@@ -87,6 +87,10 @@ click_add_test(tst_mark_drag
     SOURCES application/tst_mark_drag.cpp
     LIBRARIES click_application)
 
+click_add_test(tst_text_layer
+    SOURCES application/tst_text_layer.cpp application/fake_text_renderer.h
+    LIBRARIES click_application)
+
 click_add_test(tst_paint_stroke
     SOURCES application/tst_paint_stroke.cpp
     LIBRARIES click_application)
@@ -119,6 +123,10 @@ click_add_test(tst_psd
     SOURCES infrastructure/tst_psd.cpp
     LIBRARIES click_infrastructure)
 
+click_add_test(tst_qt_text_renderer
+    SOURCES infrastructure/tst_qt_text_renderer.cpp
+    LIBRARIES click_infrastructure)
+
 click_add_test(tst_image_files
     SOURCES infrastructure/tst_image_files.cpp
     LIBRARIES click_infrastructure)
@@ -137,7 +145,8 @@ click_add_test(tst_viewport
 
 click_add_test(tst_main_window
     SOURCES ui/tst_main_window.cpp application/fake_language_store.h
-        application/fake_picture_reader.h application/fake_picture_writer.h ui/fake_prompts.h
+        application/fake_picture_reader.h application/fake_picture_writer.h
+        application/fake_text_renderer.h ui/fake_prompts.h
     LIBRARIES click_ui)
 
 add_subdirectory(layering)

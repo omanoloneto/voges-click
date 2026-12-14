@@ -25,6 +25,13 @@ struct ChosenFile {
     application::SaveFormat format;
 };
 
+struct TextRequest {
+    QString text;
+    // em pixels da figura
+    int size = 48;
+    bool bold = false;
+};
+
 // O que a janela pergunta ou avisa a quem usa, em diálogos do sistema.
 class Prompts {
 public:
@@ -40,6 +47,8 @@ public:
         QWidget *parent, domain::Rgba initial) = 0;
     // O tamanho de uma figura nova, começando em initial; vazio quando a pessoa desistiu.
     [[nodiscard]] virtual std::optional<QSize> askPictureSize(QWidget *parent, QSize initial) = 0;
+    // O texto a escrever na figura; vazio quando a pessoa desistiu.
+    [[nodiscard]] virtual std::optional<TextRequest> askText(QWidget *parent) = 0;
     // O nome novo de uma camada; vazio quando a pessoa desistiu.
     [[nodiscard]] virtual std::optional<QString> askLayerName(
         QWidget *parent, const QString &current) = 0;

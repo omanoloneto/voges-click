@@ -22,6 +22,7 @@ enum class Tool : std::uint8_t {
     Line,
     Rectangle,
     Ellipse,
+    Text,
 };
 
 // A ferramenta que a letra key escolhe quando current é a escolhida: as que dividem a letra se

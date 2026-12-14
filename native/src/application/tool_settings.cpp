@@ -34,6 +34,7 @@ std::optional<Tool> toolForKey(char key, Tool current) noexcept
         Letter {.key = 'U', .tool = Tool::Line},
         Letter {.key = 'U', .tool = Tool::Rectangle},
         Letter {.key = 'U', .tool = Tool::Ellipse},
+        Letter {.key = 'T', .tool = Tool::Text},
     };
     std::optional<Tool> first;
     bool afterCurrent = false;
@@ -137,6 +138,7 @@ std::optional<domain::Pen> ToolSettings::pen() const noexcept
     case Tool::Line:
     case Tool::Rectangle:
     case Tool::Ellipse:
+    case Tool::Text:
         return std::nullopt;
     }
     domain::Rgba color = m_foreground;
