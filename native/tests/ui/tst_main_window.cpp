@@ -9,8 +9,11 @@
 #include "ui/picture_editor.h"
 
 #include <QAction>
+#include <QComboBox>
+#include <QListWidget>
 #include <QMenu>
 #include <QSignalSpy>
+#include <QSlider>
 #include <QStatusBar>
 #include <QTest>
 
@@ -339,6 +342,113 @@ private Q_SLOTS:
         QCOMPARE(world.writer.writes, 0);
     }
 
+    void newLayersAreNumberedAndGoAboveTheActiveOne()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"newLayerAction"_s)->trigger();
+        action(window, u"newLayerAction"_s)->trigger();
+
+        QCOMPARE(layerNames(window), (QStringList {u"Layer 2"_s, u"Layer 1"_s, u"Background"_s}));
+        QCOMPARE(window.editor().history().activeLayer().name, std::string("Layer 2"));
+        QCOMPARE(list(window)->currentRow(), 0);
+    }
+
+    void theLayerMenuOnlyOffersWhatCanBeDone()
+    {
+        World world;
+        const MainWindow window(world.services());
+        QVERIFY(!action(window, u"deleteLayerAction"_s)->isEnabled());
+        QVERIFY(!action(window, u"mergeDownAction"_s)->isEnabled());
+        QVERIFY(!action(window, u"flattenAction"_s)->isEnabled());
+
+        action(window, u"newLayerAction"_s)->trigger();
+        QVERIFY(action(window, u"deleteLayerAction"_s)->isEnabled());
+        QVERIFY(action(window, u"mergeDownAction"_s)->isEnabled());
+        QVERIFY(action(window, u"flattenAction"_s)->isEnabled());
+        QVERIFY(!action(window, u"raiseLayerAction"_s)->isEnabled());
+
+        action(window, u"mergeDownAction"_s)->trigger();
+        QCOMPARE(layerNames(window), QStringList {u"Background"_s});
+    }
+
+    void choosingARowMakesThatLayerActive()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"newLayerAction"_s)->trigger();
+        list(window)->setCurrentRow(1);
+        QCOMPARE(window.editor().history().activeLayer().name, std::string("Background"));
+        QVERIFY(action(window, u"raiseLayerAction"_s)->isEnabled());
+    }
+
+    void theCheckBoxShowsAndHidesTheLayer()
+    {
+        World world;
+        const MainWindow window(world.services());
+        list(window)->item(0)->setCheckState(Qt::Unchecked);
+        QTRY_VERIFY(!window.editor().picture().layers().front().visible);
+        QVERIFY(action(window, u"undoAction"_s)->isEnabled());
+    }
+
+    void aLayerIsRenamedInTheListAndAnEmptyNameGoesBack()
+    {
+        World world;
+        const MainWindow window(world.services());
+        list(window)->item(0)->setText(u"Sky"_s);
+        QTRY_COMPARE(window.editor().picture().layers().front().name, std::string("Sky"));
+
+        list(window)->item(0)->setText(u"  "_s);
+        QTRY_COMPARE(list(window)->item(0)->text(), u"Sky"_s);
+    }
+
+    void theMenuRenamesWithTheNameAsked()
+    {
+        World world;
+        world.prompts.layerNameAnswer = u"Paper"_s;
+        const MainWindow window(world.services());
+        action(window, u"renameLayerAction"_s)->trigger();
+        QCOMPARE(layerNames(window), QStringList {u"Paper"_s});
+    }
+
+    void draggingARowMovesTheLayer()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"newLayerAction"_s)->trigger();
+        action(window, u"newLayerAction"_s)->trigger();
+
+        // a de cima vai para o fundo
+        QVERIFY(list(window)->model()->moveRow({}, 0, {}, 3));
+        QTRY_COMPARE(window.editor().picture().layers().front().name, std::string("Layer 2"));
+        QCOMPARE(layerNames(window), (QStringList {u"Layer 1"_s, u"Background"_s, u"Layer 2"_s}));
+    }
+
+    void opacityAndBlendModeChangeTheActiveLayer()
+    {
+        World world;
+        const MainWindow window(world.services());
+        window.findChild<QSlider *>(u"layerOpacity"_s)->setValue(40);
+        QCOMPARE(window.editor().history().activeLayer().opacity, 0.4);
+
+        auto *blend = window.findChild<QComboBox *>(u"layerBlend"_s);
+        blend->setCurrentIndex(blend->findData(static_cast<int>(click::domain::BlendMode::Screen)));
+        QCOMPARE(window.editor().history().activeLayer().blend, click::domain::BlendMode::Screen);
+    }
+
+    void layerKeysMoveTheLayerAndChooseAnother()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"newLayerAction"_s)->trigger();
+        action(window, u"lowerLayerAction"_s)->trigger();
+        QCOMPARE(layerNames(window), (QStringList {u"Background"_s, u"Layer 1"_s}));
+        action(window, u"layerAboveAction"_s)->trigger();
+        QCOMPARE(window.editor().history().activeLayer().name, std::string("Background"));
+        action(window, u"toggleLayerAction"_s)->trigger();
+        QVERIFY(!window.editor().history().activeLayer().visible);
+    }
+
 private:
     static QMenu *menu(const MainWindow &window, const QString &name)
     {
@@ -348,6 +458,21 @@ private:
     static QAction *action(const MainWindow &window, const QString &name)
     {
         return window.findChild<QAction *>(name);
+    }
+
+    static QListWidget *list(const MainWindow &window)
+    {
+        return window.findChild<QListWidget *>(u"layerList"_s);
+    }
+
+    // como o painel mostra: a de cima primeiro
+    static QStringList layerNames(const MainWindow &window)
+    {
+        QStringList names;
+        for (int row = 0; row < list(window)->count(); ++row) {
+            names << list(window)->item(row)->text();
+        }
+        return names;
     }
 };
 

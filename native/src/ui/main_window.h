@@ -2,6 +2,7 @@
 
 #include "application/interface_language.h"
 #include "application/picture_file.h"
+#include "application/picture_history.h"
 #include "application/picture_source.h"
 #include "application/workers.h"
 
@@ -27,6 +28,7 @@ namespace click::ui {
 
 class CanvasView;
 class InterfaceTranslator;
+class LayersPanel;
 class PictureEditor;
 class Prompts;
 
@@ -73,6 +75,11 @@ private:
 
     void buildMenus();
     void buildEditMenus();
+    void buildLayerMenu();
+    void layerCommand(
+        QAction *action, const std::function<bool(application::PictureHistory &)> &command);
+    void addLayer();
+    void renameLayer();
     void retranslate();
     void chooseLanguage(std::optional<application::InterfaceLanguage> language);
     void chooseFile();
@@ -94,6 +101,9 @@ private:
     application::PictureSource m_source;
     CanvasView *m_canvas = nullptr;
     PictureEditor *m_editor = nullptr;
+    LayersPanel *m_layersPanel = nullptr;
+    // para o nome das camadas novas: "Camada 1", "Camada 2"...
+    int m_layersAdded = 0;
     QFutureWatcher<Opened> *m_opening = nullptr;
     QString m_openingPath;
     QFutureWatcher<Written> *m_saving = nullptr;
@@ -107,6 +117,20 @@ private:
     QMenu *m_editMenu = nullptr;
     QMenu *m_viewMenu = nullptr;
     QMenu *m_toolMenu = nullptr;
+    QMenu *m_layerMenu = nullptr;
+    QAction *m_newLayerAction = nullptr;
+    QAction *m_duplicateLayerAction = nullptr;
+    QAction *m_deleteLayerAction = nullptr;
+    QAction *m_renameLayerAction = nullptr;
+    QAction *m_mergeDownAction = nullptr;
+    QAction *m_flattenAction = nullptr;
+    QAction *m_raiseLayerAction = nullptr;
+    QAction *m_lowerLayerAction = nullptr;
+    QAction *m_raiseToTopAction = nullptr;
+    QAction *m_lowerToBottomAction = nullptr;
+    QAction *m_layerAboveAction = nullptr;
+    QAction *m_layerBelowAction = nullptr;
+    QAction *m_toggleLayerAction = nullptr;
     QAction *m_openAction = nullptr;
     QAction *m_saveAction = nullptr;
     QAction *m_saveAsAction = nullptr;

@@ -1,9 +1,11 @@
 #include "ui/main_window.h"
 
 #include "application/language_choice.h"
+#include "application/layer_commands.h"
 #include "application/save_format.h"
 #include "ui/canvas_view.h"
 #include "ui/interface_translator.h"
+#include "ui/layers_panel.h"
 #include "ui/picture_editor.h"
 #include "ui/prompts.h"
 
@@ -12,10 +14,12 @@
 #include <QCloseEvent>
 #include <QEvent>
 #include <QFileDialog>
+#include <QIcon>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
 #include <QStatusBar>
+#include <QToolBar>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <cmath>
@@ -128,8 +132,12 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     setCentralWidget(m_canvas);
     m_editor = new PictureEditor(*m_canvas, services.workers, blankPicture(tr("Background")), this);
     statusBar()->addPermanentWidget(m_status);
+    // NOLINTNEXTLINE(cppcoreguidelines-prefer-member-initializer): precisa do editor, feito acima
+    m_layersPanel = new LayersPanel(*m_editor, this);
+    addDockWidget(Qt::RightDockWidgetArea, m_layersPanel);
     buildMenus();
     buildEditMenus();
+    buildLayerMenu();
     connect(m_editor, &PictureEditor::historyChanged, this, &MainWindow::refreshHistory);
     connect(m_editor, &PictureEditor::penChanged, this, &MainWindow::showStatus);
     connect(m_canvas, &CanvasView::zoomChanged, this, &MainWindow::showStatus);
@@ -247,6 +255,8 @@ void MainWindow::buildEditMenus()
     connect(m_zoomOutAction, &QAction::triggered, this, [this] { m_canvas->stepZoom(-1); });
     connect(m_fitAction, &QAction::triggered, m_canvas, &CanvasView::fitPicture);
     connect(m_actualSizeAction, &QAction::triggered, m_canvas, &CanvasView::actualSize);
+    m_viewMenu->addSeparator();
+    m_viewMenu->addAction(m_layersPanel->toggleViewAction());
 
     m_toolMenu = menuBar()->addMenu(QString());
     m_toolMenu->setObjectName(u"toolMenu"_s);
@@ -277,6 +287,95 @@ void MainWindow::buildEditMenus()
     connect(m_harderAction, &QAction::triggered, this, [this] { m_editor->stepHardness(1); });
 }
 
+void MainWindow::buildLayerMenu()
+{
+    m_layerMenu = menuBar()->addMenu(QString());
+    m_layerMenu->setObjectName(u"layerMenu"_s);
+    // as teclas do 1.x, que são as do Photoshop
+    m_newLayerAction = menuAction(
+        m_layerMenu, u"newLayerAction"_s, {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N)});
+    m_newLayerAction->setIcon(QIcon::fromTheme(QIcon::ThemeIcon::ListAdd));
+    connect(m_newLayerAction, &QAction::triggered, this, &MainWindow::addLayer);
+    m_duplicateLayerAction =
+        menuAction(m_layerMenu, u"duplicateLayerAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_J)});
+    m_duplicateLayerAction->setIcon(QIcon::fromTheme(QIcon::ThemeIcon::EditCopy));
+    layerCommand(m_duplicateLayerAction, application::duplicateLayer);
+    m_deleteLayerAction = menuAction(m_layerMenu, u"deleteLayerAction"_s, {});
+    m_deleteLayerAction->setIcon(QIcon::fromTheme(QIcon::ThemeIcon::EditDelete));
+    layerCommand(m_deleteLayerAction, application::deleteLayer);
+    m_renameLayerAction = menuAction(m_layerMenu, u"renameLayerAction"_s, {});
+    connect(m_renameLayerAction, &QAction::triggered, this, &MainWindow::renameLayer);
+    m_layerMenu->addSeparator();
+    m_mergeDownAction =
+        menuAction(m_layerMenu, u"mergeDownAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_E)});
+    layerCommand(m_mergeDownAction, application::mergeDown);
+    m_flattenAction = menuAction(m_layerMenu, u"flattenAction"_s, {});
+    layerCommand(m_flattenAction, application::flatten);
+    m_layerMenu->addSeparator();
+    m_raiseLayerAction = menuAction(
+        m_layerMenu, u"raiseLayerAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_BracketRight)});
+    layerCommand(m_raiseLayerAction,
+        [](application::PictureHistory &history) { return moveActiveLayer(history, 1); });
+    m_lowerLayerAction = menuAction(
+        m_layerMenu, u"lowerLayerAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_BracketLeft)});
+    layerCommand(m_lowerLayerAction,
+        [](application::PictureHistory &history) { return moveActiveLayer(history, -1); });
+    // com Shift, o teclado pode dar a chave em vez do colchete
+    m_raiseToTopAction = menuAction(m_layerMenu, u"raiseToTopAction"_s,
+        {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketRight),
+            QKeySequence(Qt::CTRL | Qt::Key_BraceRight)});
+    layerCommand(m_raiseToTopAction, application::moveActiveLayerToTop);
+    m_lowerToBottomAction = menuAction(m_layerMenu, u"lowerToBottomAction"_s,
+        {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_BracketLeft),
+            QKeySequence(Qt::CTRL | Qt::Key_BraceLeft)});
+    layerCommand(m_lowerToBottomAction, application::moveActiveLayerToBottom);
+    m_layerMenu->addSeparator();
+    m_layerAboveAction = menuAction(
+        m_layerMenu, u"layerAboveAction"_s, {QKeySequence(Qt::ALT | Qt::Key_BracketRight)});
+    layerCommand(m_layerAboveAction,
+        [](application::PictureHistory &history) { return activateLayerBy(history, 1); });
+    m_layerBelowAction = menuAction(
+        m_layerMenu, u"layerBelowAction"_s, {QKeySequence(Qt::ALT | Qt::Key_BracketLeft)});
+    layerCommand(m_layerBelowAction,
+        [](application::PictureHistory &history) { return activateLayerBy(history, -1); });
+    m_toggleLayerAction =
+        menuAction(m_layerMenu, u"toggleLayerAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_Comma)});
+    layerCommand(m_toggleLayerAction, application::toggleActiveLayerVisible);
+
+    QToolBar &buttons = m_layersPanel->buttons();
+    buttons.addAction(m_newLayerAction);
+    buttons.addAction(m_duplicateLayerAction);
+    buttons.addAction(m_mergeDownAction);
+    buttons.addAction(m_deleteLayerAction);
+}
+
+void MainWindow::layerCommand(
+    QAction *action, const std::function<bool(application::PictureHistory &)> &command)
+{
+    connect(action, &QAction::triggered, this, [this, command] { m_editor->apply(command); });
+}
+
+void MainWindow::addLayer()
+{
+    const QString name = tr("Layer %1").arg(++m_layersAdded);
+    m_editor->apply([&name](application::PictureHistory &history) {
+        return application::addLayer(history, name.toStdString());
+    });
+}
+
+void MainWindow::renameLayer()
+{
+    const domain::Layer &layer = m_editor->history().activeLayer();
+    const int id = layer.id;
+    const auto name = m_prompts.askLayerName(this, QString::fromStdString(layer.name));
+    if (!name.has_value()) {
+        return;
+    }
+    m_editor->apply([id, &name](application::PictureHistory &history) {
+        return application::renameLayer(history, id, name->toStdString());
+    });
+}
+
 void MainWindow::retranslate()
 {
     m_fileMenu->setTitle(tr("&File"));
@@ -302,6 +401,20 @@ void MainWindow::retranslate()
     m_largerAction->setText(tr("&Larger brush"));
     m_softerAction->setText(tr("S&ofter brush"));
     m_harderAction->setText(tr("&Harder brush"));
+    m_layerMenu->setTitle(tr("&Layer"));
+    m_newLayerAction->setText(tr("&New layer"));
+    m_duplicateLayerAction->setText(tr("&Duplicate layer"));
+    m_deleteLayerAction->setText(tr("De&lete layer"));
+    m_renameLayerAction->setText(tr("&Rename layer…"));
+    m_mergeDownAction->setText(tr("&Merge down"));
+    m_flattenAction->setText(tr("&Flatten image"));
+    m_raiseLayerAction->setText(tr("Bring &forward"));
+    m_lowerLayerAction->setText(tr("Send &backward"));
+    m_raiseToTopAction->setText(tr("Bring to fron&t"));
+    m_lowerToBottomAction->setText(tr("Send to b&ack"));
+    m_layerAboveAction->setText(tr("Select layer a&bove"));
+    m_layerBelowAction->setText(tr("Select layer be&low"));
+    m_toggleLayerAction->setText(tr("&Show or hide layer"));
     showStatus();
     refreshHistory();
 }
@@ -324,6 +437,18 @@ void MainWindow::refreshHistory()
 {
     m_undoAction->setEnabled(m_editor->canUndo());
     m_redoAction->setEnabled(m_editor->canRedo());
+    const application::PictureHistory &history = m_editor->history();
+    const std::size_t count = history.picture().layers().size();
+    const std::size_t active = history.activeLayerIndex();
+    m_deleteLayerAction->setEnabled(count > 1);
+    m_mergeDownAction->setEnabled(active > 0);
+    m_flattenAction->setEnabled(history.picture().isLayered());
+    m_raiseLayerAction->setEnabled(active + 1 < count);
+    m_raiseToTopAction->setEnabled(active + 1 < count);
+    m_layerAboveAction->setEnabled(active + 1 < count);
+    m_lowerLayerAction->setEnabled(active > 0);
+    m_lowerToBottomAction->setEnabled(active > 0);
+    m_layerBelowAction->setEnabled(active > 0);
     // o [*] vira a marca de não salvo do sistema, como o ponto no botão de fechar do macOS
     setWindowTitle(pictureName() + u"[*] — Voges Click"_s);
     setWindowModified(m_editor->isDirty());
@@ -394,6 +519,7 @@ void MainWindow::showOpened(const QString &path, const Opened &opened)
         return;
     }
     m_source = application::openedFrom(std::filesystem::path(path.toStdU16String()), opened->loss);
+    m_layersAdded = 0;
     m_editor->open(opened->document);
     switch (opened->loss) {
     case application::ReadLoss::None:

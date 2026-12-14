@@ -59,6 +59,14 @@ click_add_test(tst_document_difference
     SOURCES domain/tst_document_difference.cpp
     LIBRARIES click_domain)
 
+click_add_test(tst_layer_merge
+    SOURCES domain/tst_layer_merge.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_layer_commands
+    SOURCES application/tst_layer_commands.cpp
+    LIBRARIES click_application)
+
 click_add_test(tst_paint_stroke
     SOURCES application/tst_paint_stroke.cpp
     LIBRARIES click_application)

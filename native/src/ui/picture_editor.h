@@ -9,6 +9,7 @@
 #include <QPointF>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -31,6 +32,7 @@ public:
         QObject *parent = nullptr);
 
     [[nodiscard]] const domain::Document &picture() const noexcept { return m_history->picture(); }
+    [[nodiscard]] const application::PictureHistory &history() const noexcept { return *m_history; }
     // Figura nova ou aberta: o histórico da anterior vai embora.
     void open(domain::Document picture);
 
@@ -38,6 +40,8 @@ public:
     void setActiveLayer(int id);
     // Os tiques seguidos de um controle deslizante contam como um passo só do desfazer.
     void setActiveLayerOpacity(double opacity);
+    // Um comando de application/layer_commands; o que mudou vai para o canvas.
+    void apply(const std::function<bool(application::PictureHistory &)> &command);
 
     [[nodiscard]] const domain::Pen &pen() const noexcept { return m_pen; }
     void setTool(domain::PenKind kind);
@@ -58,6 +62,7 @@ public:
     void markSaved(std::uint64_t revision);
 
 Q_SIGNALS:
+    // a figura, o histórico ou a camada ativa mudou
     void historyChanged();
     void penChanged();
 

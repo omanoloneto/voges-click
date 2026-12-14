@@ -5,6 +5,8 @@ qt_add_library(click_ui STATIC
     dialog_prompts.h
     interface_translator.cpp
     interface_translator.h
+    layers_panel.cpp
+    layers_panel.h
     main_window.cpp
     main_window.h
     picture_editor.cpp

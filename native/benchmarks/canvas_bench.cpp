@@ -114,6 +114,14 @@ public:
         static_cast<void>(title);
         static_cast<void>(message);
     }
+
+    [[nodiscard]] std::optional<QString> askLayerName(
+        QWidget *parent, const QString &current) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(current);
+        return std::nullopt;
+    }
 };
 
 // A memória do processo, em MB. No macOS, o phys_footprint, que conta também

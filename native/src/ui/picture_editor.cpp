@@ -1,5 +1,6 @@
 #include "ui/picture_editor.h"
 
+#include "application/layer_commands.h"
 #include "ui/canvas_view.h"
 
 #include <algorithm>
@@ -51,17 +52,26 @@ void PictureEditor::open(domain::Document picture)
 
 void PictureEditor::setActiveLayer(int id)
 {
-    cancelStroke();
-    m_history->setActiveLayer(id);
+    apply([id](application::PictureHistory &history) {
+        const int before = history.activeLayerId();
+        history.setActiveLayer(id);
+        return history.activeLayerId() != before;
+    });
 }
 
 void PictureEditor::setActiveLayerOpacity(double opacity)
 {
+    apply([opacity](application::PictureHistory &history) {
+        return application::setActiveLayerOpacity(history, opacity);
+    });
+}
+
+void PictureEditor::apply(const std::function<bool(application::PictureHistory &)> &command)
+{
     cancelStroke();
-    domain::Layer layer = m_history->activeLayer();
-    layer.opacity = std::clamp(opacity, 0.0, 1.0);
-    m_history->commit(m_history->picture().replacing(layer), "opacity");
-    showChange();
+    if (command(*m_history)) {
+        showChange();
+    }
 }
 
 void PictureEditor::setTool(domain::PenKind kind)

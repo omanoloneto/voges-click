@@ -2,6 +2,8 @@
 
 #include <QCoreApplication>
 #include <QFileDialog>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QStringList>
 
@@ -74,6 +76,18 @@ std::optional<ChosenFile> DialogPrompts::chooseSaveFile(
 void DialogPrompts::warn(QWidget *parent, const QString &title, const QString &message)
 {
     QMessageBox::warning(parent, title, message);
+}
+
+std::optional<QString> DialogPrompts::askLayerName(QWidget *parent, const QString &current)
+{
+    bool accepted = false;
+    QString name =
+        QInputDialog::getText(parent, QCoreApplication::translate("Prompts", "Rename layer"),
+            QCoreApplication::translate("Prompts", "Name:"), QLineEdit::Normal, current, &accepted);
+    if (!accepted) {
+        return std::nullopt;
+    }
+    return name;
 }
 
 } // namespace click::ui

@@ -10,6 +10,8 @@ public:
     [[nodiscard]] std::optional<ChosenFile> chooseSaveFile(
         QWidget *parent, const QString &suggestedName, application::SaveFormat format) override;
     void warn(QWidget *parent, const QString &title, const QString &message) override;
+    [[nodiscard]] std::optional<QString> askLayerName(
+        QWidget *parent, const QString &current) override;
 };
 
 } // namespace click::ui

@@ -15,12 +15,107 @@
         <source>Save picture</source>
         <translation>Guardar imagen</translation>
     </message>
+    <message>
+        <source>Rename layer</source>
+        <translation>Cambiar nombre de la capa</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>Nombre:</translation>
+    </message>
+</context>
+<context>
+    <name>click::ui::LayersPanel</name>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Darken</source>
+        <translation>Oscurecer</translation>
+    </message>
+    <message>
+        <source>Multiply</source>
+        <translation>Multiplicar</translation>
+    </message>
+    <message>
+        <source>Color burn</source>
+        <translation>Subexponer color</translation>
+    </message>
+    <message>
+        <source>Lighten</source>
+        <translation>Aclarar</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>Trama</translation>
+    </message>
+    <message>
+        <source>Color dodge</source>
+        <translation>Sobreexponer color</translation>
+    </message>
+    <message>
+        <source>Linear dodge (add)</source>
+        <translation>Sobreexposición lineal (añadir)</translation>
+    </message>
+    <message>
+        <source>Overlay</source>
+        <translation>Superponer</translation>
+    </message>
+    <message>
+        <source>Soft light</source>
+        <translation>Luz suave</translation>
+    </message>
+    <message>
+        <source>Hard light</source>
+        <translation>Luz fuerte</translation>
+    </message>
+    <message>
+        <source>Difference</source>
+        <translation>Diferencia</translation>
+    </message>
+    <message>
+        <source>Exclusion</source>
+        <translation>Exclusión</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Tono</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Saturación</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>Luminosity</source>
+        <translation>Luminosidad</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Capas</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacidad</translation>
+    </message>
+    <message>
+        <source>Blend mode</source>
+        <translation>Modo de fusión</translation>
+    </message>
 </context>
 <context>
     <name>click::ui::MainWindow</name>
     <message>
         <source>Background</source>
         <translation>Fondo</translation>
+    </message>
+    <message>
+        <source>Layer %1</source>
+        <translation>Capa %1</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -113,6 +208,62 @@
     <message>
         <source>&amp;Harder brush</source>
         <translation>Pincel más &amp;duro</translation>
+    </message>
+    <message>
+        <source>&amp;Layer</source>
+        <translation>&amp;Capa</translation>
+    </message>
+    <message>
+        <source>&amp;New layer</source>
+        <translation>&amp;Nueva capa</translation>
+    </message>
+    <message>
+        <source>&amp;Duplicate layer</source>
+        <translation>&amp;Duplicar capa</translation>
+    </message>
+    <message>
+        <source>De&amp;lete layer</source>
+        <translation>E&amp;liminar capa</translation>
+    </message>
+    <message>
+        <source>&amp;Rename layer…</source>
+        <translation>&amp;Cambiar nombre de la capa…</translation>
+    </message>
+    <message>
+        <source>&amp;Merge down</source>
+        <translation>Co&amp;mbinar hacia abajo</translation>
+    </message>
+    <message>
+        <source>&amp;Flatten image</source>
+        <translation>&amp;Acoplar imagen</translation>
+    </message>
+    <message>
+        <source>Bring &amp;forward</source>
+        <translation>&amp;Traer adelante</translation>
+    </message>
+    <message>
+        <source>Send &amp;backward</source>
+        <translation>Enviar atrá&amp;s</translation>
+    </message>
+    <message>
+        <source>Bring to fron&amp;t</source>
+        <translation>Traer al &amp;frente</translation>
+    </message>
+    <message>
+        <source>Send to b&amp;ack</source>
+        <translation>&amp;Enviar al fondo</translation>
+    </message>
+    <message>
+        <source>Select layer a&amp;bove</source>
+        <translation>Seleccionar la capa de a&amp;rriba</translation>
+    </message>
+    <message>
+        <source>Select layer be&amp;low</source>
+        <translation>Seleccionar la capa de a&amp;bajo</translation>
+    </message>
+    <message>
+        <source>&amp;Show or hide layer</source>
+        <translation>Mostrar u &amp;ocultar capa</translation>
     </message>
     <message>
         <source>Untitled</source>

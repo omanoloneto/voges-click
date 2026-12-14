@@ -16,6 +16,8 @@ add_library(click_domain STATIC
     free_transform.cpp
     free_transform.h
     geometry.h
+    layer_merge.cpp
+    layer_merge.h
     layer.h
     numeric.h
     opaque_bounds.cpp
