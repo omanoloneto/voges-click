@@ -33,6 +33,7 @@ class LanguageChoice;
 namespace click::ui {
 
 class CanvasView;
+class ColorPanel;
 class InterfaceTranslator;
 class LayersPanel;
 class PictureEditor;
@@ -134,6 +135,7 @@ private:
     CanvasView *m_canvas = nullptr;
     PictureEditor *m_editor = nullptr;
     LayersPanel *m_layersPanel = nullptr;
+    ColorPanel *m_colorPanel = nullptr;
     QFutureWatcher<Opened> *m_opening = nullptr;
     QString m_openingPath;
     QFutureWatcher<Written> *m_saving = nullptr;
@@ -182,6 +184,9 @@ private:
     QAction *m_largerAction = nullptr;
     QAction *m_softerAction = nullptr;
     QAction *m_harderAction = nullptr;
+    QAction *m_pickerAction = nullptr;
+    QAction *m_swapColorsAction = nullptr;
+    QAction *m_resetColorsAction = nullptr;
     QMenu *m_languageMenu = nullptr;
     QActionGroup *m_languageGroup = nullptr;
     QAction *m_systemLanguageAction = nullptr;

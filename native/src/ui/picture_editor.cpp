@@ -1,7 +1,10 @@
 #include "ui/picture_editor.h"
 
 #include "application/layer_commands.h"
+#include "domain/compositor.h"
 #include "ui/canvas_view.h"
+
+#include <QGuiApplication>
 
 #include <algorithm>
 #include <cmath>
@@ -16,13 +19,6 @@ domain::Point pointOf(QPointF at)
     return {.x = at.x(), .y = at.y()};
 }
 
-// o colchete do 1.x anda 10 % do tamanho, ao menos 1 px
-double nextSize(double size, int direction)
-{
-    const double step = std::max(1.0, std::round(size * 0.1));
-    return std::clamp(size + direction * step, PictureEditor::minSize, PictureEditor::maxSize);
-}
-
 } // namespace
 
 PictureEditor::PictureEditor(CanvasView &canvas, application::Workers &workers,
@@ -31,10 +27,6 @@ PictureEditor::PictureEditor(CanvasView &canvas, application::Workers &workers,
     , m_canvas(canvas)
     , m_workers(workers)
     , m_history(&picture)
-    , m_pen {.kind = domain::PenKind::Brush,
-          .color = {.r = 0, .g = 0, .b = 0, .a = 255},
-          .width = 12,
-          .hardness = 0.8}
 {
     connect(&m_canvas, &CanvasView::penPressed, this, &PictureEditor::press);
     connect(&m_canvas, &CanvasView::penMoved, this, &PictureEditor::move);
@@ -74,33 +66,10 @@ void PictureEditor::apply(const std::function<bool(application::PictureHistory &
     }
 }
 
-void PictureEditor::setTool(domain::PenKind kind)
+void PictureEditor::changeTools(const std::function<void(application::ToolSettings &)> &change)
 {
-    m_pen.kind = kind;
-    Q_EMIT penChanged();
-}
-
-void PictureEditor::setSize(double size)
-{
-    m_pen.width = std::clamp(size, minSize, maxSize);
-    Q_EMIT penChanged();
-}
-
-void PictureEditor::setHardness(double hardness)
-{
-    m_pen.hardness = std::clamp(hardness, 0.0, 1.0);
-    Q_EMIT penChanged();
-}
-
-void PictureEditor::stepSize(int direction)
-{
-    setSize(nextSize(m_pen.width, direction));
-}
-
-void PictureEditor::stepHardness(int direction)
-{
-    // as chaves do 1.x: um quarto de cada vez
-    setHardness(std::round((m_pen.hardness + direction * 0.25) * 4) / 4);
+    change(m_tools);
+    Q_EMIT toolsChanged();
 }
 
 bool PictureEditor::canUndo() const noexcept
@@ -136,10 +105,38 @@ void PictureEditor::showChange()
 void PictureEditor::press(QPointF at, qreal pressure)
 {
     cancelStroke();
-    m_stroke.emplace(*m_history, m_workers, m_pen, pointOf(at), pressure);
+    const std::optional<domain::Pen> pen = m_tools.pen();
+    if (!pen.has_value()) {
+        pick(at);
+        return;
+    }
+    m_stroke.emplace(*m_history, m_workers, *pen, pointOf(at), pressure);
     if (m_stroke->paints()) {
         m_canvas.updatePicture(m_stroke->preview());
     }
+}
+
+void PictureEditor::pick(QPointF at)
+{
+    const domain::Document &picture = m_history->picture();
+    const auto x = static_cast<int>(std::floor(at.x()));
+    const auto y = static_cast<int>(std::floor(at.y()));
+    if (x < 0 || y < 0 || x >= picture.width() || y >= picture.height()) {
+        return;
+    }
+    const domain::Rgba color = domain::shownAt(picture, x, y);
+    // onde nada pinta não há cor para pegar
+    if (color.a == 0) {
+        return;
+    }
+    const bool background = QGuiApplication::keyboardModifiers().testFlag(Qt::AltModifier);
+    changeTools([color, background](application::ToolSettings &tools) {
+        if (background) {
+            tools.setBackground(color);
+        } else {
+            tools.setForeground(color);
+        }
+    });
 }
 
 void PictureEditor::move(QPointF at, qreal pressure)

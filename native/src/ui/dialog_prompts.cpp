@@ -2,6 +2,7 @@
 
 #include "domain/picture_limits.h"
 
+#include <QColorDialog>
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -12,6 +13,8 @@
 #include <QMessageBox>
 #include <QSpinBox>
 #include <QStringList>
+
+#include <cstdint>
 
 using namespace Qt::StringLiterals;
 
@@ -94,6 +97,18 @@ std::optional<QString> DialogPrompts::askLayerName(QWidget *parent, const QStrin
         return std::nullopt;
     }
     return name;
+}
+
+std::optional<domain::Rgba> DialogPrompts::askColor(QWidget *parent, domain::Rgba initial)
+{
+    const QColor color = QColorDialog::getColor(QColor(initial.r, initial.g, initial.b), parent);
+    if (!color.isValid()) {
+        return std::nullopt;
+    }
+    return domain::Rgba {.r = static_cast<std::uint8_t>(color.red()),
+        .g = static_cast<std::uint8_t>(color.green()),
+        .b = static_cast<std::uint8_t>(color.blue()),
+        .a = 255};
 }
 
 std::optional<QSize> DialogPrompts::askPictureSize(QWidget *parent, QSize initial)

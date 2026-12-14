@@ -45,6 +45,17 @@ class CompositorTest : public QObject {
     Q_OBJECT
 
 private Q_SLOTS:
+    void onePixelIsWhatAllTheLayersShowThere()
+    {
+        Layer top = placed(layer(2, 2, 2, red), 1, 1);
+        top.opacity = 0.5;
+        const Document picture(4, 4, {layer(1, 4, 4, blue), top});
+        QCOMPARE(shownAt(picture, 0, 0), blue);
+        QCOMPARE(shownAt(picture, 2, 2),
+            composite(picture, {.left = 2, .top = 2, .right = 3, .bottom = 3}).pixel(0, 0));
+        QCOMPARE(shownAt(picture, 2, 2).r, std::uint8_t {128});
+    }
+
     void oneLayerShowsItsPixels()
     {
         const Document document(40, 30, {layer(1, 40, 30, red)});

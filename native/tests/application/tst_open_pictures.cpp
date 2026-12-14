@@ -42,6 +42,8 @@ private Q_SLOTS:
         QVERIFY(replaced != nullptr);
         QCOMPARE(open.count(), std::size_t {1});
         QCOMPARE(open.active().history.picture().width(), 2);
+        // a próxima camada nova é a "Camada 2"
+        QCOMPARE(open.active().layersAdded, 1);
     }
 
     void aTouchedPictureStaysAndTheFileGoesInFront()

@@ -17,6 +17,8 @@ add_library(click_application STATIC
     picture_source.h
     save_format.cpp
     save_format.h
+    tool_settings.cpp
+    tool_settings.h
     workers.h
 )
 target_include_directories(click_application PUBLIC ..)
