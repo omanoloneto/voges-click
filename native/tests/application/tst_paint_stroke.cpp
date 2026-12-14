@@ -50,6 +50,17 @@ private Q_SLOTS:
         QCOMPARE(shown(history.picture(), 200, 100), white);
     }
 
+    void thePressureOfThePenReachesThePaint()
+    {
+        PictureHistory history(paper());
+        SequentialWorkers workers;
+        const Pen brush {.kind = PenKind::Brush, .color = black, .width = 10, .hardness = 1};
+        PaintStroke stroke(history, workers, brush, {.x = 100, .y = 100}, 0.5);
+        static_cast<void>(stroke.moveTo({.x = 300, .y = 100}, 0.5));
+        QCOMPARE(
+            shown(stroke.preview(), 200, 100), (Rgba {.r = 127, .g = 127, .b = 127, .a = 255}));
+    }
+
     void eachMoveSaysWhatChanged()
     {
         PictureHistory history(paper());

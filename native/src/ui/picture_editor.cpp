@@ -125,9 +125,8 @@ void PictureEditor::showChange()
 
 void PictureEditor::press(QPointF at, qreal pressure)
 {
-    static_cast<void>(pressure);
     cancelStroke();
-    m_stroke.emplace(*m_history, m_workers, m_pen, pointOf(at));
+    m_stroke.emplace(*m_history, m_workers, m_pen, pointOf(at), pressure);
     if (m_stroke->paints()) {
         m_canvas.updatePicture(m_stroke->preview());
     }
@@ -135,11 +134,10 @@ void PictureEditor::press(QPointF at, qreal pressure)
 
 void PictureEditor::move(QPointF at, qreal pressure)
 {
-    static_cast<void>(pressure);
     if (!m_stroke.has_value()) {
         return;
     }
-    if (m_stroke->moveTo(pointOf(at)).has_value()) {
+    if (m_stroke->moveTo(pointOf(at), pressure).has_value()) {
         m_canvas.updatePicture(m_stroke->preview());
     }
 }

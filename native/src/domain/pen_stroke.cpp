@@ -60,10 +60,12 @@ double edgeCoverage(double inside, double dx, double dy)
     return 0.5 + inside / wide;
 }
 
-// A distância de point ao segmento e de onde nele ela é medida.
+// A distância de point ao segmento, de onde nele ela é medida e quanto do
+// caminho de from a to isso é, de 0 a 1.
 struct Nearest {
     double distance = 0;
     Point at;
+    double along = 0;
 };
 
 Nearest nearestOnSegment(Point point, Point from, Point to)
@@ -76,7 +78,7 @@ Nearest nearestOnSegment(Point point, Point from, Point to)
         along = std::clamp(((point.x - from.x) * dx + (point.y - from.y) * dy) / length, 0.0, 1.0);
     }
     const Point at {.x = from.x + along * dx, .y = from.y + along * dy};
-    return {.distance = std::hypot(point.x - at.x, point.y - at.y), .at = at};
+    return {.distance = std::hypot(point.x - at.x, point.y - at.y), .at = at, .along = along};
 }
 
 // Uma média de window amostras ao longo de uma linha, com shift deslocando a
@@ -193,9 +195,10 @@ void blur(std::vector<float> &mask, int width, int height, double sigma)
 
 } // namespace
 
-PenStroke::PenStroke(const Pen &pen, Point start)
+PenStroke::PenStroke(const Pen &pen, Point start, double pressure)
     : m_pen(pen)
     , m_points {start}
+    , m_pressures {std::clamp(pressure, 0.0, 1.0)}
     , m_box {.left = start.x, .top = start.y, .right = start.x, .bottom = start.y}
 {
     assert(pen.width > 0);
@@ -204,13 +207,14 @@ PenStroke::PenStroke(const Pen &pen, Point start)
     }
 }
 
-PixelRect PenStroke::add(Point point)
+PixelRect PenStroke::add(Point point, double pressure)
 {
     const Point last = m_points.back();
     if (point == last) {
         return {};
     }
     m_points.push_back(point);
+    m_pressures.push_back(std::clamp(pressure, 0.0, 1.0));
     m_box = {.left = std::min(m_box.left, point.x),
         .top = std::min(m_box.top, point.y),
         .right = std::max(m_box.right, point.x),
@@ -256,16 +260,19 @@ void PenStroke::coverInto(std::vector<float> &mask, const PixelRect &grid, int s
 {
     const double radius = m_pen.width / 2 / scale;
     const bool smooth = m_pen.kind != PenKind::Pencil;
+    const auto pressure = [this](std::size_t at) { return m_pressures[at]; };
     const auto width = toSize(grid.width());
     const auto toGrid = [scale](Point point) {
         return Point {.x = point.x / scale, .y = point.y / scale};
     };
-    // a cobertura de um pixel da grade, a away do caminho, com a borda na direção (dx, dy)
-    const auto cover = [smooth, radius](double away, double dx, double dy) {
+    // a cobertura de um pixel da grade, a away do caminho, com a borda na
+    // direção (dx, dy), onde a pressão é force
+    const auto cover = [smooth, radius](double away, double dx, double dy, double force) {
+        const double reach = radius * force;
         if (smooth) {
-            return edgeCoverage(radius - away, dx, dy);
+            return edgeCoverage(reach - away, dx, dy) * force;
         }
-        return away < radius ? 1.0 : 0.0;
+        return away < reach ? force : 0.0;
     };
     const auto keep = [&mask, &grid, width](int x, int y, double value) {
         float &cell = mask[toSize(y - grid.top) * width + toSize(x - grid.left)];
@@ -291,7 +298,7 @@ void PenStroke::coverInto(std::vector<float> &mask, const PixelRect &grid, int s
                 const double dy = y + 0.5 - center.y;
                 const double away =
                     square ? std::max(std::abs(dx), std::abs(dy)) : std::hypot(dx, dy);
-                keep(x, y, cover(away, dx, dy));
+                keep(x, y, cover(away, dx, dy, pressure(0)));
             }
         }
         return;
@@ -306,7 +313,10 @@ void PenStroke::coverInto(std::vector<float> &mask, const PixelRect &grid, int s
             for (int x = box.left; x < box.right; ++x) {
                 const Point pixel {.x = x + 0.5, .y = y + 0.5};
                 const Nearest nearest = nearestOnSegment(pixel, from, to);
-                keep(x, y, cover(nearest.distance, pixel.x - nearest.at.x, pixel.y - nearest.at.y));
+                const double force =
+                    pressure(at) + (pressure(at + 1) - pressure(at)) * nearest.along;
+                keep(x, y,
+                    cover(nearest.distance, pixel.x - nearest.at.x, pixel.y - nearest.at.y, force));
             }
         }
     }

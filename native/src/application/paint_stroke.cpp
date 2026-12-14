@@ -25,8 +25,8 @@ PixelRect roomFor(const domain::Layer &layer, const PixelRect &picture)
 
 } // namespace
 
-PaintStroke::PaintStroke(
-    PictureHistory &history, Workers &workers, const domain::Pen &pen, domain::Point start)
+PaintStroke::PaintStroke(PictureHistory &history, Workers &workers, const domain::Pen &pen,
+    domain::Point start, double pressure)
     : m_history(history)
     , m_workers(workers)
     , m_preview(history.picture())
@@ -44,16 +44,16 @@ PaintStroke::PaintStroke(
     m_before.offsetX = room.left;
     m_before.offsetY = room.top;
     m_live = m_before;
-    m_stroke.emplace(pen, start);
+    m_stroke.emplace(pen, start, pressure);
     m_started = paintArea(m_stroke->bounds());
 }
 
-std::optional<PixelRect> PaintStroke::moveTo(domain::Point point)
+std::optional<PixelRect> PaintStroke::moveTo(domain::Point point, double pressure)
 {
     if (!m_stroke.has_value() || m_finished) {
         return std::nullopt;
     }
-    return paintArea(m_stroke->add(point));
+    return paintArea(m_stroke->add(point, pressure));
 }
 
 std::optional<PixelRect> PaintStroke::paintArea(const PixelRect &area)
