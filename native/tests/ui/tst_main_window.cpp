@@ -22,6 +22,7 @@
 #include <QTest>
 #include <QToolButton>
 
+#include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
@@ -772,7 +773,8 @@ private Q_SLOTS:
         QCOMPARE(world.text.asked, std::string("Olá"));
         QCOMPARE(world.text.askedStyle.size, 30.0);
         QCOMPARE(layerNames(window), (QStringList {u"Olá"_s, u"Background"_s}));
-        QCOMPARE(window.editor().history().activeLayer().offsetX, 960);
+        // o meio da vista cai a meio pixel de 960 conforme a largura do canvas em cada sistema
+        QVERIFY(std::abs(window.editor().history().activeLayer().offsetX - 960) <= 1);
     }
 
 private:

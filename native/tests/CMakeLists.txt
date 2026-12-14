@@ -8,7 +8,13 @@ function(click_add_test name)
         PRIVATE CLICK_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
     click_enable_warnings(${name})
     add_test(NAME ${name} COMMAND ${name})
-    set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    set(environment "QT_QPA_PLATFORM=offscreen")
+    if(WIN32)
+        # a plataforma offscreen do Windows não acha sozinha as fontes do sistema
+        file(TO_CMAKE_PATH "$ENV{WINDIR}/Fonts" fonts)
+        list(APPEND environment "QT_QPA_FONTDIR=${fonts}")
+    endif()
+    set_tests_properties(${name} PROPERTIES ENVIRONMENT "${environment}")
 endfunction()
 
 click_add_test(tst_picture_limits
