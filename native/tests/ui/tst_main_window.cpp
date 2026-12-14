@@ -795,7 +795,8 @@ private Q_SLOTS:
 
         const click::domain::Selection *selection = window.editor().selection();
         QVERIFY(selection != nullptr);
-        // o meio da vista cai a meio pixel de (960, 540) conforme o tamanho do canvas em cada sistema
+        // o meio da vista cai a meio pixel de (960, 540) conforme o tamanho do canvas em cada
+        // sistema
         QCOMPARE(selection->bounds().width(), 40);
         QCOMPARE(selection->bounds().height(), 30);
         QVERIFY(std::abs(selection->bounds().left - 960) <= 1);
