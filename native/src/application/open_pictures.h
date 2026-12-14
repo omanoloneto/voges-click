@@ -15,8 +15,8 @@ namespace click::application {
 // Uma figura aberta no editor, com o histórico dela.
 class OpenPicture {
 public:
-    OpenPicture(domain::Document picture, PictureSource source,
-        std::optional<std::filesystem::path> origin, bool placeholder);
+    OpenPicture(domain::Document picture, PictureSource from,
+        std::optional<std::filesystem::path> file, bool placeholder);
 
     PictureHistory history;
     PictureSource source;

@@ -4,11 +4,11 @@
 
 namespace click::application {
 
-OpenPicture::OpenPicture(domain::Document picture, PictureSource source,
-    std::optional<std::filesystem::path> origin, bool placeholder)
+OpenPicture::OpenPicture(domain::Document picture, PictureSource from,
+    std::optional<std::filesystem::path> file, bool placeholder)
     : history(std::move(picture))
-    , source(std::move(source))
-    , origin(std::move(origin))
+    , source(std::move(from))
+    , origin(std::move(file))
     , m_placeholder(placeholder)
 {
 }
