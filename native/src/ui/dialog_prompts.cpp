@@ -1,9 +1,20 @@
 #include "ui/dialog_prompts.h"
 
+#include "domain/picture_limits.h"
+
+#include <QColorDialog>
 #include <QCoreApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QFormLayout>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QMessageBox>
+#include <QSpinBox>
 #include <QStringList>
+
+#include <cstdint>
 
 using namespace Qt::StringLiterals;
 
@@ -74,6 +85,56 @@ std::optional<ChosenFile> DialogPrompts::chooseSaveFile(
 void DialogPrompts::warn(QWidget *parent, const QString &title, const QString &message)
 {
     QMessageBox::warning(parent, title, message);
+}
+
+std::optional<QString> DialogPrompts::askLayerName(QWidget *parent, const QString &current)
+{
+    bool accepted = false;
+    QString name =
+        QInputDialog::getText(parent, QCoreApplication::translate("Prompts", "Rename layer"),
+            QCoreApplication::translate("Prompts", "Name:"), QLineEdit::Normal, current, &accepted);
+    if (!accepted) {
+        return std::nullopt;
+    }
+    return name;
+}
+
+std::optional<domain::Rgba> DialogPrompts::askColor(QWidget *parent, domain::Rgba initial)
+{
+    const QColor color = QColorDialog::getColor(QColor(initial.r, initial.g, initial.b), parent);
+    if (!color.isValid()) {
+        return std::nullopt;
+    }
+    return domain::Rgba {.r = static_cast<std::uint8_t>(color.red()),
+        .g = static_cast<std::uint8_t>(color.green()),
+        .b = static_cast<std::uint8_t>(color.blue()),
+        .a = 255};
+}
+
+std::optional<QSize> DialogPrompts::askPictureSize(QWidget *parent, QSize initial)
+{
+    QDialog dialog(parent);
+    dialog.setWindowTitle(QCoreApplication::translate("Prompts", "New picture"));
+    const auto side = [&dialog](int value) {
+        auto *box = new QSpinBox(&dialog);
+        box->setRange(1, domain::maxPictureSide);
+        box->setValue(value);
+        box->setSuffix(u" px"_s);
+        return box;
+    };
+    QSpinBox *width = side(initial.width());
+    QSpinBox *height = side(initial.height());
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    auto *form = new QFormLayout(&dialog);
+    form->addRow(QCoreApplication::translate("Prompts", "Width:"), width);
+    form->addRow(QCoreApplication::translate("Prompts", "Height:"), height);
+    form->addRow(buttons);
+    if (dialog.exec() != QDialog::Accepted) {
+        return std::nullopt;
+    }
+    return QSize(width->value(), height->value());
 }
 
 } // namespace click::ui

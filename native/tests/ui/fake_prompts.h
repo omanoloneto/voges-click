@@ -13,6 +13,10 @@ public:
     QStringList suggestedNames;
     std::optional<click::application::SaveFormat> suggestedFormat;
     QStringList warnings;
+    std::optional<QString> layerNameAnswer;
+    std::optional<QSize> sizeAnswer;
+    std::optional<click::domain::Rgba> colorAnswer;
+    std::optional<QSize> askedSize;
 
     [[nodiscard]] click::ui::UnsavedChoice askToSave(
         QWidget * /*parent*/, const QString &name) override
@@ -32,5 +36,23 @@ public:
     void warn(QWidget * /*parent*/, const QString & /*title*/, const QString &message) override
     {
         warnings << message;
+    }
+
+    [[nodiscard]] std::optional<click::domain::Rgba> askColor(
+        QWidget * /*parent*/, click::domain::Rgba /*initial*/) override
+    {
+        return colorAnswer;
+    }
+
+    [[nodiscard]] std::optional<QSize> askPictureSize(QWidget * /*parent*/, QSize initial) override
+    {
+        askedSize = initial;
+        return sizeAnswer;
+    }
+
+    [[nodiscard]] std::optional<QString> askLayerName(
+        QWidget * /*parent*/, const QString & /*current*/) override
+    {
+        return layerNameAnswer;
     }
 };

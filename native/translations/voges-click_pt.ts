@@ -15,6 +15,132 @@
         <source>Save picture</source>
         <translation>Salvar imagem</translation>
     </message>
+    <message>
+        <source>Rename layer</source>
+        <translation>Renomear camada</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>Nome:</translation>
+    </message>
+    <message>
+        <source>New picture</source>
+        <translation>Nova imagem</translation>
+    </message>
+    <message>
+        <source>Width:</source>
+        <translation>Largura:</translation>
+    </message>
+    <message>
+        <source>Height:</source>
+        <translation>Altura:</translation>
+    </message>
+</context>
+<context>
+    <name>click::ui::ColorPanel</name>
+    <message>
+        <source>Colors</source>
+        <translation>Cores</translation>
+    </message>
+    <message>
+        <source>Foreground color</source>
+        <translation>Cor de primeiro plano</translation>
+    </message>
+    <message>
+        <source>Background color</source>
+        <translation>Cor de fundo</translation>
+    </message>
+    <message>
+        <source>Swap colors (X)</source>
+        <translation>Trocar as cores (X)</translation>
+    </message>
+    <message>
+        <source>Click: foreground. Right click: background.</source>
+        <translation>Clique: primeiro plano. Clique direito: fundo.</translation>
+    </message>
+</context>
+<context>
+    <name>click::ui::LayersPanel</name>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Darken</source>
+        <translation>Escurecer</translation>
+    </message>
+    <message>
+        <source>Multiply</source>
+        <translation>Multiplicação</translation>
+    </message>
+    <message>
+        <source>Color burn</source>
+        <translation>Superexposição de cor</translation>
+    </message>
+    <message>
+        <source>Lighten</source>
+        <translation>Clarear</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>Divisão</translation>
+    </message>
+    <message>
+        <source>Color dodge</source>
+        <translation>Subexposição de cor</translation>
+    </message>
+    <message>
+        <source>Linear dodge (add)</source>
+        <translation>Subexposição linear (adicionar)</translation>
+    </message>
+    <message>
+        <source>Overlay</source>
+        <translation>Sobrepor</translation>
+    </message>
+    <message>
+        <source>Soft light</source>
+        <translation>Luz suave</translation>
+    </message>
+    <message>
+        <source>Hard light</source>
+        <translation>Luz direta</translation>
+    </message>
+    <message>
+        <source>Difference</source>
+        <translation>Diferença</translation>
+    </message>
+    <message>
+        <source>Exclusion</source>
+        <translation>Exclusão</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Matiz</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Saturação</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Cor</translation>
+    </message>
+    <message>
+        <source>Luminosity</source>
+        <translation>Luminosidade</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Camadas</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacidade</translation>
+    </message>
+    <message>
+        <source>Blend mode</source>
+        <translation>Modo de mesclagem</translation>
+    </message>
 </context>
 <context>
     <name>click::ui::MainWindow</name>
@@ -23,12 +149,32 @@
         <translation>Fundo</translation>
     </message>
     <message>
+        <source>Layer %1</source>
+        <translation>Camada %1</translation>
+    </message>
+    <message>
         <source>&amp;File</source>
         <translation>&amp;Arquivo</translation>
     </message>
     <message>
+        <source>&amp;New…</source>
+        <translation>&amp;Novo…</translation>
+    </message>
+    <message>
         <source>&amp;Open…</source>
         <translation>&amp;Abrir…</translation>
+    </message>
+    <message>
+        <source>&amp;Close</source>
+        <translation>&amp;Fechar</translation>
+    </message>
+    <message>
+        <source>Ne&amp;xt picture</source>
+        <translation>Pró&amp;xima imagem</translation>
+    </message>
+    <message>
+        <source>Pre&amp;vious picture</source>
+        <translation>&amp;Imagem anterior</translation>
     </message>
     <message>
         <source>&amp;Save</source>
@@ -115,6 +261,94 @@
         <translation>Pincel mais &amp;duro</translation>
     </message>
     <message>
+        <source>&amp;Color picker</source>
+        <translation>Conta-&amp;gotas</translation>
+    </message>
+    <message>
+        <source>Paint b&amp;ucket</source>
+        <translation>Balde d&amp;e tinta</translation>
+    </message>
+    <message>
+        <source>&amp;Gradient</source>
+        <translation>Deg&amp;radê</translation>
+    </message>
+    <message>
+        <source>L&amp;ine</source>
+        <translation>Lin&amp;ha</translation>
+    </message>
+    <message>
+        <source>&amp;Rectangle</source>
+        <translation>Retâ&amp;ngulo</translation>
+    </message>
+    <message>
+        <source>Elli&amp;pse</source>
+        <translation>Elip&amp;se</translation>
+    </message>
+    <message>
+        <source>S&amp;wap colors</source>
+        <translation>&amp;Trocar as cores</translation>
+    </message>
+    <message>
+        <source>&amp;Default colors</source>
+        <translation>&amp;Cores padrão</translation>
+    </message>
+    <message>
+        <source>&amp;Layer</source>
+        <translation>&amp;Camada</translation>
+    </message>
+    <message>
+        <source>&amp;New layer</source>
+        <translation>&amp;Nova camada</translation>
+    </message>
+    <message>
+        <source>&amp;Duplicate layer</source>
+        <translation>&amp;Duplicar camada</translation>
+    </message>
+    <message>
+        <source>De&amp;lete layer</source>
+        <translation>E&amp;xcluir camada</translation>
+    </message>
+    <message>
+        <source>&amp;Rename layer…</source>
+        <translation>&amp;Renomear camada…</translation>
+    </message>
+    <message>
+        <source>&amp;Merge down</source>
+        <translation>&amp;Mesclar para baixo</translation>
+    </message>
+    <message>
+        <source>&amp;Flatten image</source>
+        <translation>&amp;Achatar imagem</translation>
+    </message>
+    <message>
+        <source>Bring &amp;forward</source>
+        <translation>&amp;Trazer para frente</translation>
+    </message>
+    <message>
+        <source>Send &amp;backward</source>
+        <translation>&amp;Enviar para trás</translation>
+    </message>
+    <message>
+        <source>Bring to fron&amp;t</source>
+        <translation>Trazer para a &amp;frente de tudo</translation>
+    </message>
+    <message>
+        <source>Send to b&amp;ack</source>
+        <translation>Enviar para o f&amp;undo</translation>
+    </message>
+    <message>
+        <source>Select layer a&amp;bove</source>
+        <translation>Selecionar a camada de &amp;cima</translation>
+    </message>
+    <message>
+        <source>Select layer be&amp;low</source>
+        <translation>Selecionar a camada de &amp;baixo</translation>
+    </message>
+    <message>
+        <source>&amp;Show or hide layer</source>
+        <translation>Mostrar &amp;ou ocultar camada</translation>
+    </message>
+    <message>
         <source>Untitled</source>
         <translation>Sem título</translation>
     </message>
@@ -165,6 +399,33 @@
     <message>
         <source>A flat %1 copy was saved. Save as PSD to keep the layers.</source>
         <translation>Uma cópia achatada em %1 foi salva. Salve como PSD para manter as camadas.</translation>
+    </message>
+</context>
+<context>
+    <name>click::ui::ToolOptionsBar</name>
+    <message>
+        <source>Tool options</source>
+        <translation>Opções da ferramenta</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Tamanho</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacidade</translation>
+    </message>
+    <message>
+        <source>Hardness</source>
+        <translation>Dureza</translation>
+    </message>
+    <message>
+        <source>Tolerance</source>
+        <translation>Tolerância</translation>
+    </message>
+    <message>
+        <source>Filled</source>
+        <translation>Preenchida</translation>
     </message>
 </context>
 </TS>
