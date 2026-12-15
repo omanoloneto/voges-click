@@ -47,6 +47,8 @@ std::unique_ptr<OpenPicture> OpenPictures::open(
 {
     auto opened = std::make_unique<OpenPicture>(
         std::move(picture), std::move(source), std::move(origin), false);
+    // as camadas novas seguem a numeração das que o arquivo trouxe, como no 1.x
+    opened->layersAdded = static_cast<int>(opened->history.picture().layers().size());
     if (active().isUntouched()) {
         return std::exchange(m_pictures[m_active], std::move(opened));
     }

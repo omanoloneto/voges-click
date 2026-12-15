@@ -4,10 +4,12 @@
 #include "application/layer_commands.h"
 #include "application/save_format.h"
 #include "ui/canvas_view.h"
+#include "ui/color_panel.h"
 #include "ui/interface_translator.h"
 #include "ui/layers_panel.h"
 #include "ui/picture_editor.h"
 #include "ui/prompts.h"
+#include "ui/tool_options_bar.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -153,16 +155,17 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     // NOLINTBEGIN(cppcoreguidelines-prefer-member-initializer): precisam das figuras, feitas acima
     m_editor = new PictureEditor(*m_canvas, services.workers, m_pictures->active().history, this);
     m_shown = &m_pictures->active();
+    m_layersPanel = new LayersPanel(*m_editor, this);
+    m_colorPanel = new ColorPanel(*m_editor, m_prompts, this);
     // NOLINTEND(cppcoreguidelines-prefer-member-initializer)
     statusBar()->addPermanentWidget(m_status);
-    // NOLINTNEXTLINE(cppcoreguidelines-prefer-member-initializer): precisa do editor, feito acima
-    m_layersPanel = new LayersPanel(*m_editor, this);
+    addDockWidget(Qt::RightDockWidgetArea, m_colorPanel);
     addDockWidget(Qt::RightDockWidgetArea, m_layersPanel);
+    addToolBar(Qt::TopToolBarArea, new ToolOptionsBar(*m_editor, this));
     buildMenus();
     buildEditMenus();
     buildLayerMenu();
     connect(m_editor, &PictureEditor::historyChanged, this, &MainWindow::refreshHistory);
-    connect(m_editor, &PictureEditor::penChanged, this, &MainWindow::showStatus);
     connect(m_canvas, &CanvasView::zoomChanged, this, &MainWindow::showStatus);
     connect(m_tabs, &QTabBar::currentChanged, this, [this](int index) {
         if (!m_refreshingTabs && index >= 0) {
@@ -306,35 +309,86 @@ void MainWindow::buildEditMenus()
         showActive();
     });
     m_viewMenu->addSeparator();
+    m_viewMenu->addAction(m_colorPanel->toggleViewAction());
     m_viewMenu->addAction(m_layersPanel->toggleViewAction());
 
     m_toolMenu = menuBar()->addMenu(QString());
     m_toolMenu->setObjectName(u"toolMenu"_s);
     auto *tools = new QActionGroup(this);
-    const auto tool = [this, tools](
-                          const QString &name, const QKeySequence &key, domain::PenKind kind) {
-        QAction *action = menuAction(m_toolMenu, name, {key});
+    const auto tool = [this, tools](const QString &name, application::Tool kind) {
+        QAction *action = menuAction(m_toolMenu, name, {});
         action->setCheckable(true);
-        action->setChecked(m_editor->pen().kind == kind);
+        action->setChecked(m_editor->tools().tool() == kind);
         tools->addAction(action);
-        connect(action, &QAction::triggered, this, [this, kind] { m_editor->setTool(kind); });
+        connect(action, &QAction::triggered, this, [this, kind] {
+            m_editor->changeTools(
+                [kind](application::ToolSettings &settings) { settings.setTool(kind); });
+        });
+        m_toolActions.emplace_back(action, kind);
         return action;
     };
-    m_brushAction = tool(u"brushAction"_s, QKeySequence(Qt::Key_B), domain::PenKind::Brush);
-    m_pencilAction =
-        tool(u"pencilAction"_s, QKeySequence(Qt::SHIFT | Qt::Key_B), domain::PenKind::Pencil);
-    m_eraserAction = tool(u"eraserAction"_s, QKeySequence(Qt::Key_E), domain::PenKind::Eraser);
+    m_brushAction = tool(u"brushAction"_s, application::Tool::Brush);
+    m_pencilAction = tool(u"pencilAction"_s, application::Tool::Pencil);
+    m_eraserAction = tool(u"eraserAction"_s, application::Tool::Eraser);
+    m_pickerAction = tool(u"pickerAction"_s, application::Tool::Picker);
+    m_fillAction = tool(u"fillAction"_s, application::Tool::Fill);
+    m_gradientAction = tool(u"gradientAction"_s, application::Tool::Gradient);
+    m_lineAction = tool(u"lineAction"_s, application::Tool::Line);
+    m_rectangleAction = tool(u"rectangleAction"_s, application::Tool::Rectangle);
+    m_ellipseAction = tool(u"ellipseAction"_s, application::Tool::Ellipse);
+    // a letra escolhe a ferramenta, e as que dividem a letra se revezam, com ou sem Shift
+    for (const char letter : {'I', 'B', 'E', 'G', 'U'}) {
+        auto *key = new QAction(this);
+        key->setObjectName(u"toolKey_"_s + QChar::fromLatin1(letter));
+        const auto code = static_cast<Qt::Key>(Qt::Key_A + (letter - 'A'));
+        key->setShortcuts({QKeySequence(code), QKeySequence(Qt::SHIFT | code)});
+        connect(key, &QAction::triggered, this, [this, letter] {
+            const auto next = application::toolForKey(letter, m_editor->tools().tool());
+            if (next.has_value()) {
+                m_editor->changeTools(
+                    [next](application::ToolSettings &settings) { settings.setTool(*next); });
+            }
+        });
+        addAction(key);
+    }
     m_toolMenu->addSeparator();
+    const auto change = [this](QAction *action,
+                            const std::function<void(application::ToolSettings &)> &apply) {
+        connect(action, &QAction::triggered, this, [this, apply] { m_editor->changeTools(apply); });
+    };
     m_smallerAction =
         menuAction(m_toolMenu, u"smallerAction"_s, {QKeySequence(Qt::Key_BracketLeft)});
     m_largerAction =
         menuAction(m_toolMenu, u"largerAction"_s, {QKeySequence(Qt::Key_BracketRight)});
     m_softerAction = menuAction(m_toolMenu, u"softerAction"_s, {QKeySequence(Qt::Key_BraceLeft)});
     m_harderAction = menuAction(m_toolMenu, u"harderAction"_s, {QKeySequence(Qt::Key_BraceRight)});
-    connect(m_smallerAction, &QAction::triggered, this, [this] { m_editor->stepSize(-1); });
-    connect(m_largerAction, &QAction::triggered, this, [this] { m_editor->stepSize(1); });
-    connect(m_softerAction, &QAction::triggered, this, [this] { m_editor->stepHardness(-1); });
-    connect(m_harderAction, &QAction::triggered, this, [this] { m_editor->stepHardness(1); });
+    change(m_smallerAction, [](application::ToolSettings &settings) { settings.stepSize(-1); });
+    change(m_largerAction, [](application::ToolSettings &settings) { settings.stepSize(1); });
+    change(m_softerAction, [](application::ToolSettings &settings) { settings.stepHardness(-1); });
+    change(m_harderAction, [](application::ToolSettings &settings) { settings.stepHardness(1); });
+    m_toolMenu->addSeparator();
+    m_swapColorsAction = menuAction(m_toolMenu, u"swapColorsAction"_s, {QKeySequence(Qt::Key_X)});
+    m_resetColorsAction = menuAction(m_toolMenu, u"resetColorsAction"_s, {QKeySequence(Qt::Key_D)});
+    change(m_swapColorsAction, [](application::ToolSettings &settings) { settings.swapColors(); });
+    change(
+        m_resetColorsAction, [](application::ToolSettings &settings) { settings.resetColors(); });
+    // os números do 1.x: 1 é 10 %, 9 é 90 % e 0 é 100 %
+    for (int digit = 0; digit <= 9; ++digit) {
+        auto *opacity = new QAction(this);
+        opacity->setObjectName(u"opacityAction%1"_s.arg(digit));
+        opacity->setShortcut(QKeySequence(Qt::Key_0 + digit));
+        const double value = digit == 0 ? 1 : digit / 10.0;
+        change(
+            opacity, [value](application::ToolSettings &settings) { settings.setOpacity(value); });
+        addAction(opacity);
+    }
+    connect(m_editor, &PictureEditor::toolsChanged, this, [this] {
+        const application::Tool chosen = m_editor->tools().tool();
+        for (const auto &[action, kind] : m_toolActions) {
+            action->setChecked(chosen == kind);
+        }
+        showStatus();
+    });
 }
 
 void MainWindow::buildLayerMenu()
@@ -455,6 +509,14 @@ void MainWindow::retranslate()
     m_largerAction->setText(tr("&Larger brush"));
     m_softerAction->setText(tr("S&ofter brush"));
     m_harderAction->setText(tr("&Harder brush"));
+    m_pickerAction->setText(tr("&Color picker"));
+    m_fillAction->setText(tr("Paint b&ucket"));
+    m_gradientAction->setText(tr("&Gradient"));
+    m_lineAction->setText(tr("L&ine"));
+    m_rectangleAction->setText(tr("&Rectangle"));
+    m_ellipseAction->setText(tr("Elli&pse"));
+    m_swapColorsAction->setText(tr("S&wap colors"));
+    m_resetColorsAction->setText(tr("&Default colors"));
     m_layerMenu->setTitle(tr("&Layer"));
     m_newLayerAction->setText(tr("&New layer"));
     m_duplicateLayerAction->setText(tr("&Duplicate layer"));
@@ -489,10 +551,10 @@ domain::Document MainWindow::blankPicture(int width, int height)
 
 void MainWindow::showStatus()
 {
-    const domain::Pen &pen = m_editor->pen();
+    const application::ToolSettings &tools = m_editor->tools();
     m_status->setText(tr("%1 px, hardness %2%  ·  %3%")
-            .arg(std::lround(pen.width))
-            .arg(std::lround(pen.hardness * 100))
+            .arg(std::lround(tools.size()))
+            .arg(std::lround(tools.hardness() * 100))
             .arg(std::lround(m_canvas->zoom() * 100)));
 }
 

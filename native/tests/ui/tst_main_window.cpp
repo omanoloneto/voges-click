@@ -9,14 +9,17 @@
 #include "ui/picture_editor.h"
 
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QListWidget>
 #include <QMenu>
 #include <QSignalSpy>
 #include <QSlider>
+#include <QSpinBox>
 #include <QStatusBar>
 #include <QTabBar>
 #include <QTest>
+#include <QToolButton>
 
 #include <string>
 #include <utility>
@@ -53,6 +56,10 @@ struct World {
     SequentialWorkers workers;
     FakePrompts prompts;
 };
+
+using click::domain::Rgba;
+constexpr Rgba black {.r = 0, .g = 0, .b = 0, .a = 255};
+constexpr Rgba white {.r = 255, .g = 255, .b = 255, .a = 255};
 
 click::domain::Document flatPicture()
 {
@@ -183,11 +190,11 @@ private Q_SLOTS:
         World world({"en"});
         const MainWindow window(world.services());
         action(window, u"eraserAction"_s)->trigger();
-        QCOMPARE(window.editor().pen().kind, click::domain::PenKind::Eraser);
+        QCOMPARE(window.editor().tools().tool(), Tool::Eraser);
         action(window, u"largerAction"_s)->trigger();
-        QCOMPARE(window.editor().pen().width, 13.0);
+        QCOMPARE(window.editor().tools().size(), 13.0);
         action(window, u"softerAction"_s)->trigger();
-        QCOMPARE(window.editor().pen().hardness, 0.5);
+        QCOMPARE(window.editor().tools().hardness(), 0.5);
     }
 
     void saveWritesAFileOpenedWholeOverItself()
@@ -576,6 +583,172 @@ private Q_SLOTS:
         QCOMPARE(window.editor().history().activeLayer().name, std::string("Background"));
         action(window, u"toggleLayerAction"_s)->trigger();
         QVERIFY(!window.editor().history().activeLayer().visible);
+    }
+
+    void colorKeysSwapAndResetTheColors()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"swapColorsAction"_s)->trigger();
+        QCOMPARE(window.editor().tools().foreground(), white);
+        QCOMPARE(window.editor().tools().background(), black);
+        action(window, u"resetColorsAction"_s)->trigger();
+        QCOMPARE(window.editor().tools().foreground(), black);
+    }
+
+    void digitsSetTheOpacityOfThePaint()
+    {
+        World world;
+        const MainWindow window(world.services());
+        window.findChild<QAction *>(u"opacityAction3"_s)->trigger();
+        QCOMPARE(window.editor().tools().opacity(), 0.3);
+        QCOMPARE(window.editor().tools().pen()->color.a, std::uint8_t {77});
+        QCOMPARE(window.findChild<QSpinBox *>(u"toolOpacity"_s)->value(), 30);
+        window.findChild<QAction *>(u"opacityAction0"_s)->trigger();
+        QCOMPARE(window.editor().tools().opacity(), 1.0);
+    }
+
+    void theOptionsBarChangesTheTool()
+    {
+        World world;
+        const MainWindow window(world.services());
+        window.findChild<QSpinBox *>(u"toolSize"_s)->setValue(40);
+        window.findChild<QSpinBox *>(u"toolHardness"_s)->setValue(25);
+        QCOMPARE(window.editor().tools().size(), 40.0);
+        QCOMPARE(window.editor().tools().hardness(), 0.25);
+        action(window, u"pencilAction"_s)->trigger();
+        QVERIFY(!window.findChild<QSpinBox *>(u"toolHardness"_s)->isEnabled());
+    }
+
+    void aSwatchIsTheForegroundAndARightClickTheBackground()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *red = window.findChild<QToolButton *>(u"swatch3"_s);
+        QTest::mouseClick(red, Qt::LeftButton);
+        QCOMPARE(window.editor().tools().foreground(),
+            (Rgba {.r = 0xED, .g = 0x1C, .b = 0x24, .a = 255}));
+        auto *yellow = window.findChild<QToolButton *>(u"swatch5"_s);
+        QTest::mouseClick(yellow, Qt::RightButton);
+        QCOMPARE(window.editor().tools().background(),
+            (Rgba {.r = 0xFF, .g = 0xF2, .b = 0x00, .a = 255}));
+    }
+
+    void theColorButtonsAskTheSystemPicker()
+    {
+        World world;
+        world.prompts.colorAnswer = Rgba {.r = 1, .g = 2, .b = 3, .a = 255};
+        const MainWindow window(world.services());
+        window.findChild<QToolButton *>(u"backgroundColor"_s)->click();
+        QCOMPARE(window.editor().tools().background(), (Rgba {.r = 1, .g = 2, .b = 3, .a = 255}));
+    }
+
+    void thePickerTakesTheColorThePictureShows()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        action(window, u"pickerAction"_s)->trigger();
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mouseClick(&canvas, Qt::LeftButton, {}, middle);
+        // a folha do começo é branca
+        QCOMPARE(window.editor().tools().foreground(), white);
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
+    }
+
+    void theBucketFillsWithTheForegroundColorAndCanBeUndone()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::mouseClick(window.findChild<QToolButton *>(u"swatch3"_s), Qt::LeftButton);
+        action(window, u"fillAction"_s)->trigger();
+        QVERIFY(!window.findChild<QSpinBox *>(u"toolSize"_s)->isEnabled());
+        QVERIFY(window.findChild<QSpinBox *>(u"toolTolerance"_s)->isEnabled());
+
+        QSignalSpy changed(&window.editor(), &PictureEditor::historyChanged);
+        CanvasView &canvas = window.canvas();
+        QTest::mouseClick(
+            &canvas, Qt::LeftButton, {}, QPoint(canvas.width() / 2, canvas.height() / 2));
+        QVERIFY(changed.wait());
+
+        const Rgba red {.r = 0xED, .g = 0x1C, .b = 0x24, .a = 255};
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(0, 0), red);
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(1919, 1079), red);
+        action(window, u"undoAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(0, 0), white);
+    }
+
+    void lettersThatShareToolsTakeTurns()
+    {
+        World world;
+        const MainWindow window(world.services());
+        const auto press = [&window](const QString &key) {
+            window.findChild<QAction *>(u"toolKey_"_s + key)->trigger();
+            return window.editor().tools().tool();
+        };
+        QCOMPARE(press(u"U"_s), Tool::Line);
+        QCOMPARE(press(u"U"_s), Tool::Rectangle);
+        QCOMPARE(press(u"U"_s), Tool::Ellipse);
+        QCOMPARE(press(u"B"_s), Tool::Brush);
+        QCOMPARE(press(u"B"_s), Tool::Pencil);
+        QCOMPARE(press(u"G"_s), Tool::Fill);
+        QCOMPARE(press(u"G"_s), Tool::Gradient);
+        QVERIFY(action(window, u"gradientAction"_s)->isChecked());
+    }
+
+    void aRectangleIsDrawnByDraggingAndIsOneStep()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        action(window, u"rectangleAction"_s)->trigger();
+        window.findChild<QCheckBox *>(u"toolFilled"_s)->setChecked(true);
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mousePress(&canvas, Qt::LeftButton, {}, middle);
+        QTest::mouseMove(&canvas, middle + QPoint(30, 20));
+        QTest::mouseMove(&canvas, middle + QPoint(60, 40));
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(60, 40));
+
+        QVERIFY(action(window, u"undoAction"_s)->isEnabled());
+        const auto &pixels = window.editor().picture().layers().front().pixels;
+        // em 100% a figura de 1920 × 1080 fica no meio da vista
+        QCOMPARE(pixels.pixel(960 + 30, 540 + 20), black);
+        QCOMPARE(pixels.pixel(960 + 80, 540 + 20), white);
+    }
+
+    void aGradientFillsTheLayerFromTheForegroundToTheBackground()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        action(window, u"gradientAction"_s)->trigger();
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mousePress(&canvas, Qt::LeftButton, {}, middle - QPoint(100, 0));
+        QTest::mouseMove(&canvas, middle + QPoint(100, 0));
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(100, 0));
+
+        QVERIFY(action(window, u"undoAction"_s)->isEnabled());
+        const auto &pixels = window.editor().picture().layers().front().pixels;
+        QCOMPARE(pixels.pixel(0, 0), black);
+        QCOMPARE(pixels.pixel(1919, 1079), white);
+        action(window, u"undoAction"_s)->trigger();
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
     }
 
 private:

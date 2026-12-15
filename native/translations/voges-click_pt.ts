@@ -37,6 +37,29 @@
     </message>
 </context>
 <context>
+    <name>click::ui::ColorPanel</name>
+    <message>
+        <source>Colors</source>
+        <translation>Cores</translation>
+    </message>
+    <message>
+        <source>Foreground color</source>
+        <translation>Cor de primeiro plano</translation>
+    </message>
+    <message>
+        <source>Background color</source>
+        <translation>Cor de fundo</translation>
+    </message>
+    <message>
+        <source>Swap colors (X)</source>
+        <translation>Trocar as cores (X)</translation>
+    </message>
+    <message>
+        <source>Click: foreground. Right click: background.</source>
+        <translation>Clique: primeiro plano. Clique direito: fundo.</translation>
+    </message>
+</context>
+<context>
     <name>click::ui::LayersPanel</name>
     <message>
         <source>Normal</source>
@@ -238,6 +261,38 @@
         <translation>Pincel mais &amp;duro</translation>
     </message>
     <message>
+        <source>&amp;Color picker</source>
+        <translation>Conta-&amp;gotas</translation>
+    </message>
+    <message>
+        <source>Paint b&amp;ucket</source>
+        <translation>Balde d&amp;e tinta</translation>
+    </message>
+    <message>
+        <source>&amp;Gradient</source>
+        <translation>Deg&amp;radê</translation>
+    </message>
+    <message>
+        <source>L&amp;ine</source>
+        <translation>Lin&amp;ha</translation>
+    </message>
+    <message>
+        <source>&amp;Rectangle</source>
+        <translation>Retâ&amp;ngulo</translation>
+    </message>
+    <message>
+        <source>Elli&amp;pse</source>
+        <translation>Elip&amp;se</translation>
+    </message>
+    <message>
+        <source>S&amp;wap colors</source>
+        <translation>&amp;Trocar as cores</translation>
+    </message>
+    <message>
+        <source>&amp;Default colors</source>
+        <translation>&amp;Cores padrão</translation>
+    </message>
+    <message>
         <source>&amp;Layer</source>
         <translation>&amp;Camada</translation>
     </message>
@@ -344,6 +399,33 @@
     <message>
         <source>A flat %1 copy was saved. Save as PSD to keep the layers.</source>
         <translation>Uma cópia achatada em %1 foi salva. Salve como PSD para manter as camadas.</translation>
+    </message>
+</context>
+<context>
+    <name>click::ui::ToolOptionsBar</name>
+    <message>
+        <source>Tool options</source>
+        <translation>Opções da ferramenta</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Tamanho</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacidade</translation>
+    </message>
+    <message>
+        <source>Hardness</source>
+        <translation>Dureza</translation>
+    </message>
+    <message>
+        <source>Tolerance</source>
+        <translation>Tolerância</translation>
+    </message>
+    <message>
+        <source>Filled</source>
+        <translation>Preenchida</translation>
     </message>
 </context>
 </TS>

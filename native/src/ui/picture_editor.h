@@ -1,13 +1,16 @@
 #pragma once
 
+#include "application/mark_drag.h"
 #include "application/paint_stroke.h"
 #include "application/picture_history.h"
+#include "application/tool_settings.h"
 #include "application/workers.h"
-#include "domain/pen_stroke.h"
 
+#include <QFutureWatcher>
 #include <QObject>
 #include <QPointF>
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 
@@ -21,10 +24,6 @@ class PictureEditor final : public QObject {
     Q_OBJECT
 
 public:
-    // As medidas do 1.x.
-    static constexpr double minSize = 1;
-    static constexpr double maxSize = 1000;
-
     // canvas, workers e picture são de quem chama; canvas e workers precisam viver mais que o
     // editor, e picture até a próxima chamada de show.
     PictureEditor(CanvasView &canvas, application::Workers &workers,
@@ -42,13 +41,8 @@ public:
     // Um comando de application/layer_commands; o que mudou vai para o canvas.
     void apply(const std::function<bool(application::PictureHistory &)> &command);
 
-    [[nodiscard]] const domain::Pen &pen() const noexcept { return m_pen; }
-    void setTool(domain::PenKind kind);
-    void setSize(double size);
-    void setHardness(double hardness);
-    // Maior ou menor em passos, como os colchetes do 1.x.
-    void stepSize(int direction);
-    void stepHardness(int direction);
+    [[nodiscard]] const application::ToolSettings &tools() const noexcept { return m_tools; }
+    void changeTools(const std::function<void(application::ToolSettings &)> &change);
 
     [[nodiscard]] bool canUndo() const noexcept;
     [[nodiscard]] bool canRedo() const noexcept;
@@ -57,13 +51,26 @@ public:
 
     [[nodiscard]] bool isDirty() const noexcept { return m_history->isDirty(); }
 
+    // Falso enquanto o balde ainda calcula a área.
+    [[nodiscard]] bool isIdle() const noexcept;
+
 Q_SIGNALS:
     // a figura, o histórico ou a camada ativa mudou
     void historyChanged();
-    void penChanged();
+    // a ferramenta, as opções dela ou as cores mudaram
+    void toolsChanged();
 
 private:
     void press(QPointF at, qreal pressure);
+    // Alt pega a cor de fundo, como no 1.x.
+    void pick(QPointF at);
+    // Fora da thread da interface; o que mudar na figura enquanto isso cancela o balde.
+    void fill(QPointF at);
+    void showFilled();
+    // A forma ou o degradê do começo da arrastada até end, com Shift preso nos ângulos.
+    [[nodiscard]] application::Mark markTo(QPointF end) const;
+    // Os movimentos chegam mais rápido que um degradê grande se pinta: vale só o último.
+    void drawPendingMark();
     void move(QPointF at, qreal pressure);
     void release();
     void cancelStroke();
@@ -73,7 +80,13 @@ private:
     application::Workers &m_workers;
     application::PictureHistory *m_history;
     std::optional<application::PaintStroke> m_stroke;
-    domain::Pen m_pen;
+    std::optional<application::MarkDrag> m_markDrag;
+    domain::Point m_markStart;
+    std::optional<QPointF> m_pendingMark;
+    application::ToolSettings m_tools;
+    QFutureWatcher<std::optional<domain::Layer>> *m_filling = nullptr;
+    const application::PictureHistory *m_fillingPicture = nullptr;
+    std::uint64_t m_fillingRevision = 0;
 };
 
 } // namespace click::ui

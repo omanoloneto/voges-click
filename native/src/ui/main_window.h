@@ -5,6 +5,7 @@
 #include "application/picture_file.h"
 #include "application/picture_history.h"
 #include "application/picture_source.h"
+#include "application/tool_settings.h"
 #include "application/workers.h"
 #include "ui/viewport.h"
 
@@ -18,6 +19,8 @@
 #include <optional>
 #include <set>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 class QAction;
 class QActionGroup;
@@ -33,6 +36,7 @@ class LanguageChoice;
 namespace click::ui {
 
 class CanvasView;
+class ColorPanel;
 class InterfaceTranslator;
 class LayersPanel;
 class PictureEditor;
@@ -134,6 +138,7 @@ private:
     CanvasView *m_canvas = nullptr;
     PictureEditor *m_editor = nullptr;
     LayersPanel *m_layersPanel = nullptr;
+    ColorPanel *m_colorPanel = nullptr;
     QFutureWatcher<Opened> *m_opening = nullptr;
     QString m_openingPath;
     QFutureWatcher<Written> *m_saving = nullptr;
@@ -182,6 +187,15 @@ private:
     QAction *m_largerAction = nullptr;
     QAction *m_softerAction = nullptr;
     QAction *m_harderAction = nullptr;
+    QAction *m_pickerAction = nullptr;
+    QAction *m_fillAction = nullptr;
+    QAction *m_gradientAction = nullptr;
+    QAction *m_lineAction = nullptr;
+    QAction *m_rectangleAction = nullptr;
+    QAction *m_ellipseAction = nullptr;
+    std::vector<std::pair<QAction *, application::Tool>> m_toolActions;
+    QAction *m_swapColorsAction = nullptr;
+    QAction *m_resetColorsAction = nullptr;
     QMenu *m_languageMenu = nullptr;
     QActionGroup *m_languageGroup = nullptr;
     QAction *m_systemLanguageAction = nullptr;
