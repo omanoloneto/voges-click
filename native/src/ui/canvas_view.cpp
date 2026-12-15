@@ -585,7 +585,44 @@ void CanvasView::centerOn(QPointF picturePoint)
 void CanvasView::viewMoved()
 {
     Q_EMIT zoomChanged(m_viewport.zoom());
+    Q_EMIT viewChanged();
     update();
+}
+
+void CanvasView::setNavigation(Navigation navigation)
+{
+    m_navigation = navigation;
+}
+
+void CanvasView::setRestingCursor(const QCursor &cursor)
+{
+    m_restingCursor = cursor;
+    if (!m_panning && !m_spaceHeld) {
+        setCursor(cursor);
+    }
+}
+
+void CanvasView::showRestingCursor()
+{
+    setCursor(m_spaceHeld ? QCursor(Qt::OpenHandCursor) : m_restingCursor);
+}
+
+void CanvasView::panTo(QPointF at)
+{
+    const QPointF delta = at - m_panFrom;
+    m_panFrom = at;
+    m_viewport.panBy({.x = delta.x(), .y = delta.y()});
+    Q_EMIT viewChanged();
+    update();
+}
+
+void CanvasView::zoomClick(QPointF at, Qt::KeyboardModifiers keys)
+{
+    const int direction = keys.testFlag(Qt::AltModifier) ? -1 : 1;
+    if (const auto next = Viewport::nextZoom(m_viewport.zoom(), direction); next.has_value()) {
+        m_viewport.zoomAt(*next, {.x = at.x(), .y = at.y()});
+        viewMoved();
+    }
 }
 
 QPointF CanvasView::toPicture(QPointF viewPoint) const
@@ -674,11 +711,17 @@ void CanvasView::startPan(QPointF at)
 
 void CanvasView::mousePressEvent(QMouseEvent *event)
 {
-    if (event->button() == Qt::MiddleButton || (event->button() == Qt::LeftButton && m_spaceHeld)) {
+    const bool left = event->button() == Qt::LeftButton;
+    if (event->button() == Qt::MiddleButton
+        || (left && (m_spaceHeld || m_navigation == Navigation::Hand))) {
         startPan(event->position());
         return;
     }
-    if (event->button() == Qt::LeftButton && m_picture.has_value()) {
+    if (left && m_navigation == Navigation::Zoom) {
+        zoomClick(event->position(), event->modifiers());
+        return;
+    }
+    if (left && m_picture.has_value()) {
         m_drawing = true;
         Q_EMIT penPressed(toPicture(event->position()), 1);
     }
@@ -687,10 +730,7 @@ void CanvasView::mousePressEvent(QMouseEvent *event)
 void CanvasView::mouseMoveEvent(QMouseEvent *event)
 {
     if (m_panning) {
-        const QPointF delta = event->position() - m_panFrom;
-        m_panFrom = event->position();
-        m_viewport.panBy({.x = delta.x(), .y = delta.y()});
-        update();
+        panTo(event->position());
         return;
     }
     if (m_drawing) {
@@ -703,7 +743,7 @@ void CanvasView::mouseReleaseEvent(QMouseEvent *event)
     static_cast<void>(event);
     if (m_panning) {
         m_panning = false;
-        setCursor(m_spaceHeld ? Qt::OpenHandCursor : Qt::ArrowCursor);
+        showRestingCursor();
         return;
     }
     if (m_drawing) {
@@ -718,8 +758,10 @@ void CanvasView::tabletEvent(QTabletEvent *event)
     event->accept();
     switch (event->type()) {
     case QEvent::TabletPress:
-        if (m_spaceHeld) {
+        if (m_spaceHeld || m_navigation == Navigation::Hand) {
             startPan(event->position());
+        } else if (m_navigation == Navigation::Zoom) {
+            zoomClick(event->position(), event->modifiers());
         } else if (m_picture.has_value()) {
             m_drawing = true;
             Q_EMIT penPressed(toPicture(event->position()), event->pressure());
@@ -727,10 +769,7 @@ void CanvasView::tabletEvent(QTabletEvent *event)
         break;
     case QEvent::TabletMove:
         if (m_panning) {
-            const QPointF delta = event->position() - m_panFrom;
-            m_panFrom = event->position();
-            m_viewport.panBy({.x = delta.x(), .y = delta.y()});
-            update();
+            panTo(event->position());
         } else if (m_drawing) {
             Q_EMIT penMoved(toPicture(event->position()), event->pressure());
         }
@@ -738,6 +777,7 @@ void CanvasView::tabletEvent(QTabletEvent *event)
     case QEvent::TabletRelease:
         if (m_panning) {
             m_panning = false;
+            showRestingCursor();
         } else if (m_drawing) {
             m_drawing = false;
             Q_EMIT penReleased();
@@ -760,6 +800,7 @@ void CanvasView::wheelEvent(QWheelEvent *event)
     const QPointF delta = event->pixelDelta().isNull() ? QPointF(event->angleDelta()) / 2
                                                        : QPointF(event->pixelDelta());
     m_viewport.panBy({.x = delta.x(), .y = delta.y()});
+    Q_EMIT viewChanged();
     update();
 }
 
@@ -780,7 +821,7 @@ void CanvasView::keyReleaseEvent(QKeyEvent *event)
     if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
         m_spaceHeld = false;
         if (!m_panning) {
-            setCursor(Qt::ArrowCursor);
+            showRestingCursor();
         }
         return;
     }

@@ -3,6 +3,7 @@
 #include "application/language_choice.h"
 #include "application/layer_commands.h"
 #include "application/save_format.h"
+#include "application/selection_commands.h"
 #include "ui/canvas_view.h"
 #include "ui/color_panel.h"
 #include "ui/interface_translator.h"
@@ -10,6 +11,7 @@
 #include "ui/picture_editor.h"
 #include "ui/prompts.h"
 #include "ui/selection_overlay.h"
+#include "ui/tool_icons.h"
 #include "ui/tool_options_bar.h"
 
 #include <QAction>
@@ -131,6 +133,7 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     , m_reader(services.reader)
     , m_writer(services.writer)
     , m_text(services.text)
+    , m_clipboard(services.clipboard)
     , m_prompts(services.prompts)
     , m_tabs(new QTabBar(this))
     , m_canvas(new CanvasView(this))
@@ -169,6 +172,7 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     buildEditMenus();
     buildLayerMenu();
     buildSelectMenu();
+    buildImageMenu();
     connect(m_editor, &PictureEditor::historyChanged, this, &MainWindow::refreshHistory);
     connect(m_canvas, &CanvasView::zoomChanged, this, &MainWindow::showStatus);
     connect(m_editor, &PictureEditor::textRequested, this, &MainWindow::addText);
@@ -345,8 +349,11 @@ void MainWindow::buildEditMenus()
     m_marqueeAction = tool(u"marqueeAction"_s, application::Tool::Marquee);
     m_ellipseMarqueeAction = tool(u"ellipseMarqueeAction"_s, application::Tool::EllipseMarquee);
     m_lassoAction = tool(u"lassoAction"_s, application::Tool::Lasso);
+    m_handAction = tool(u"handAction"_s, application::Tool::Hand);
+    m_zoomToolAction = tool(u"zoomToolAction"_s, application::Tool::Zoom);
+    buildToolBar();
     // a letra escolhe a ferramenta, e as que dividem a letra se revezam, com ou sem Shift
-    for (const char letter : {'M', 'L', 'I', 'B', 'E', 'G', 'U', 'T'}) {
+    for (const char letter : {'M', 'L', 'I', 'B', 'E', 'G', 'U', 'T', 'H', 'Z'}) {
         auto *key = new QAction(this);
         key->setObjectName(u"toolKey_"_s + QChar::fromLatin1(letter));
         const auto code = static_cast<Qt::Key>(Qt::Key_A + (letter - 'A'));
@@ -396,8 +403,61 @@ void MainWindow::buildEditMenus()
         for (const auto &[action, kind] : m_toolActions) {
             action->setChecked(chosen == kind);
         }
+        showTool(chosen);
         showStatus();
     });
+}
+
+void MainWindow::buildToolBar()
+{
+    m_toolBar = new QToolBar(this);
+    m_toolBar->setObjectName(u"toolBar"_s);
+    m_toolBar->setOrientation(Qt::Vertical);
+    m_toolBar->setMovable(false);
+    m_toolBar->setIconSize({24, 24});
+    const QColor ink = palette().color(QPalette::WindowText);
+    for (const application::Tool tool : application::toolOrder) {
+        for (const auto &[action, kind] : m_toolActions) {
+            if (kind == tool) {
+                action->setIcon(toolIcon(kind, ink));
+                m_toolBar->addAction(action);
+            }
+        }
+    }
+    addToolBar(Qt::LeftToolBarArea, m_toolBar);
+    showTool(m_editor->tools().tool());
+}
+
+void MainWindow::showTool(application::Tool tool)
+{
+    using application::Tool;
+    using Navigation = CanvasView::Navigation;
+    Navigation navigation = Navigation::None;
+    if (tool == Tool::Hand) {
+        navigation = Navigation::Hand;
+    } else if (tool == Tool::Zoom) {
+        navigation = Navigation::Zoom;
+    }
+    m_canvas->setNavigation(navigation);
+    switch (tool) {
+    case Tool::Hand:
+        m_canvas->setRestingCursor(Qt::OpenHandCursor);
+        break;
+    case Tool::Zoom:
+        // a lupa da própria barra, com a ponta no meio do vidro
+        m_canvas->setRestingCursor(QCursor(toolIcon(Tool::Zoom, Qt::black).pixmap(24), 9, 9));
+        break;
+    case Tool::Text:
+        m_canvas->setRestingCursor(Qt::IBeamCursor);
+        break;
+    case Tool::Fill:
+    case Tool::Picker:
+        m_canvas->setRestingCursor(Qt::PointingHandCursor);
+        break;
+    default:
+        m_canvas->setRestingCursor(Qt::CrossCursor);
+        break;
+    }
 }
 
 void MainWindow::buildSelectMenu()
@@ -414,6 +474,16 @@ void MainWindow::buildSelectMenu()
     connect(m_deselectAction, &QAction::triggered, m_editor, &PictureEditor::deselect);
     connect(
         m_invertSelectionAction, &QAction::triggered, m_editor, &PictureEditor::invertSelection);
+    m_editMenu->addSeparator();
+    m_cutAction =
+        menuAction(m_editMenu, u"cutAction"_s, QKeySequence::keyBindings(QKeySequence::Cut));
+    m_copyAction =
+        menuAction(m_editMenu, u"copyAction"_s, QKeySequence::keyBindings(QKeySequence::Copy));
+    m_pasteAction =
+        menuAction(m_editMenu, u"pasteAction"_s, QKeySequence::keyBindings(QKeySequence::Paste));
+    connect(m_cutAction, &QAction::triggered, this, &MainWindow::cut);
+    connect(m_copyAction, &QAction::triggered, this, &MainWindow::copy);
+    connect(m_pasteAction, &QAction::triggered, this, &MainWindow::paste);
     // o Delete do Mac é a tecla de apagar para trás
     m_editMenu->addSeparator();
     m_deleteSelectionAction = menuAction(m_editMenu, u"deleteSelectionAction"_s,
@@ -433,9 +503,72 @@ void MainWindow::buildSelectMenu()
         const bool selected = m_editor->selection() != nullptr;
         m_deselectAction->setEnabled(selected);
         m_deleteSelectionAction->setEnabled(selected);
+        m_cutAction->setEnabled(selected);
+        m_cropToSelectionAction->setEnabled(selected);
     });
     m_deselectAction->setEnabled(false);
     m_deleteSelectionAction->setEnabled(false);
+    m_cutAction->setEnabled(false);
+}
+
+void MainWindow::buildImageMenu()
+{
+    m_imageMenu = menuBar()->addMenu(QString());
+    m_imageMenu->setObjectName(u"imageMenu"_s);
+    m_cropToSelectionAction = menuAction(m_imageMenu, u"cropToSelectionAction"_s, {});
+    m_cropToSelectionAction->setEnabled(false);
+    connect(m_cropToSelectionAction, &QAction::triggered, this, [this] {
+        const domain::Selection *inside = m_editor->selection();
+        if (inside == nullptr) {
+            return;
+        }
+        const domain::PixelRect area = inside->bounds();
+        m_editor->apply([area](application::PictureHistory &history) {
+            return application::cropTo(history, area);
+        });
+    });
+}
+
+void MainWindow::copy()
+{
+    application::Piece piece =
+        application::selectedPiece(m_editor->history(), m_editor->selection());
+    m_copied = {.mark = m_copied.mark + 1, .left = piece.left, .top = piece.top};
+    m_clipboard.write(piece.pixels, m_copied.mark);
+}
+
+void MainWindow::cut()
+{
+    if (m_editor->selection() == nullptr) {
+        return;
+    }
+    copy();
+    m_editor->deleteSelection();
+}
+
+void MainWindow::paste()
+{
+    auto pasted = m_clipboard.read();
+    if (!pasted.has_value()) {
+        statusBar()->showMessage(pasted.error() == application::PasteFailure::TooLarge
+                ? tr("This picture is too large to open.")
+                : tr("There is no picture to paste."));
+        return;
+    }
+    application::Piece piece {.pixels = std::move(pasted->pixels)};
+    if (pasted->mark == m_copied.mark && m_copied.mark != 0) {
+        piece.left = m_copied.left;
+        piece.top = m_copied.top;
+    } else {
+        // o que veio de fora cai no canto da parte da figura que aparece
+        const domain::Point corner = m_canvas->viewport().toPicture({.x = 0, .y = 0});
+        piece.left = std::max(0, static_cast<int>(std::floor(corner.x)));
+        piece.top = std::max(0, static_cast<int>(std::floor(corner.y)));
+    }
+    const QString name = tr("Layer %1").arg(++m_pictures->active().layersAdded);
+    m_editor->apply([&piece, &name](application::PictureHistory &history) {
+        return application::pasteAsLayer(history, piece, name.toStdString());
+    });
 }
 
 void MainWindow::buildLayerMenu()
@@ -450,7 +583,14 @@ void MainWindow::buildLayerMenu()
     m_duplicateLayerAction =
         menuAction(m_layerMenu, u"duplicateLayerAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_J)});
     m_duplicateLayerAction->setIcon(QIcon::fromTheme(QIcon::ThemeIcon::EditCopy));
-    layerCommand(m_duplicateLayerAction, application::duplicateLayer);
+    connect(m_duplicateLayerAction, &QAction::triggered, this, [this] {
+        const domain::Selection *inside = m_editor->selection();
+        const QString name =
+            inside == nullptr ? QString() : tr("Layer %1").arg(++m_pictures->active().layersAdded);
+        m_editor->apply([inside, &name](application::PictureHistory &history) {
+            return application::layerFromSelection(history, inside, name.toStdString());
+        });
+    });
     m_deleteLayerAction = menuAction(m_layerMenu, u"deleteLayerAction"_s, {});
     m_deleteLayerAction->setIcon(QIcon::fromTheme(QIcon::ThemeIcon::EditDelete));
     layerCommand(m_deleteLayerAction, application::deleteLayer);
@@ -582,6 +722,14 @@ void MainWindow::retranslate()
     m_marqueeAction->setText(tr("Rectangular selection"));
     m_ellipseMarqueeAction->setText(tr("Elliptical selection"));
     m_lassoAction->setText(tr("Lasso"));
+    m_handAction->setText(tr("Hand"));
+    m_zoomToolAction->setText(tr("Zoom"));
+    m_toolBar->setWindowTitle(tr("Tools"));
+    for (const auto &[action, kind] : m_toolActions) {
+        // a dica da barra mostra a letra que escolhe a ferramenta, como no 1.x
+        action->setToolTip(tr("%1 (%2)").arg(
+            QString(action->text()).remove(u'&'), QChar::fromLatin1(application::keyOf(kind))));
+    }
     m_selectMenu->setTitle(tr("&Select"));
     m_selectAllAction->setText(tr("&All"));
     m_deselectAction->setText(tr("&Deselect"));
@@ -589,6 +737,11 @@ void MainWindow::retranslate()
     m_deleteSelectionAction->setText(tr("&Erase selection"));
     m_fillForegroundAction->setText(tr("Fill with the &foreground color"));
     m_fillBackgroundAction->setText(tr("Fill with the &background color"));
+    m_cutAction->setText(tr("Cu&t"));
+    m_copyAction->setText(tr("&Copy"));
+    m_pasteAction->setText(tr("&Paste"));
+    m_imageMenu->setTitle(tr("&Image"));
+    m_cropToSelectionAction->setText(tr("&Crop to selection"));
     m_swapColorsAction->setText(tr("S&wap colors"));
     m_resetColorsAction->setText(tr("&Default colors"));
     m_layerMenu->setTitle(tr("&Layer"));

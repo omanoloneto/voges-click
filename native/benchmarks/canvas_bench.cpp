@@ -3,6 +3,7 @@
 // um movimento do ponteiro por quadro. Deixe a janela na frente enquanto roda.
 //
 //   bench_canvas [fit|actual|view ...]
+#include "application/image_clipboard.h"
 #include "application/interface_language.h"
 #include "application/language_choice.h"
 #include "application/language_store.h"
@@ -100,6 +101,21 @@ public:
         static_cast<void>(text);
         static_cast<void>(style);
         return std::nullopt;
+    }
+};
+
+class NoClipboard final : public application::ImageClipboard {
+public:
+    void write(const domain::RgbaImage &pixels, std::uint64_t mark) override
+    {
+        static_cast<void>(pixels);
+        static_cast<void>(mark);
+    }
+
+    [[nodiscard]] std::expected<application::ClipboardImage, application::PasteFailure>
+    read() const override
+    {
+        return std::unexpected(application::PasteFailure::Empty);
     }
 };
 
@@ -446,6 +462,7 @@ int run(int argc, char **argv)
     const NoPictureReader reader;
     const NoPictureWriter writer;
     const NoText text;
+    NoClipboard clipboard;
     infrastructure::ThreadPoolWorkers workers;
     NoPrompts prompts;
     ui::MainWindow window({.languages = languages,
@@ -453,6 +470,7 @@ int run(int argc, char **argv)
         .reader = reader,
         .writer = writer,
         .text = text,
+        .clipboard = clipboard,
         .workers = workers,
         .prompts = prompts});
     window.resize(1280, 860);

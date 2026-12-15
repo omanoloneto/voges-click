@@ -1,3 +1,4 @@
+#include "application/fake_image_clipboard.h"
 #include "application/fake_language_store.h"
 #include "application/fake_picture_reader.h"
 #include "application/fake_picture_writer.h"
@@ -20,6 +21,7 @@
 #include <QStatusBar>
 #include <QTabBar>
 #include <QTest>
+#include <QToolBar>
 #include <QToolButton>
 
 #include <cstdlib>
@@ -47,6 +49,7 @@ struct World {
             .reader = reader,
             .writer = writer,
             .text = text,
+            .clipboard = clipboard,
             .workers = workers,
             .prompts = prompts};
     }
@@ -57,6 +60,7 @@ struct World {
     FakePictureReader reader;
     FakePictureWriter writer;
     FakeTextRenderer text;
+    FakeImageClipboard clipboard;
     SequentialWorkers workers;
     FakePrompts prompts;
 };
@@ -848,6 +852,129 @@ private Q_SLOTS:
         QVERIFY(window.editor().selection() != nullptr);
     }
 
+    void aCopyPastedBackLandsWhereItCameFrom()
+    {
+        World world;
+        const MainWindow window(world.services());
+        selectBox(window, {.left = 100, .top = 50, .right = 140, .bottom = 70});
+        action(window, u"copyAction"_s)->trigger();
+        QVERIFY(world.clipboard.held.has_value());
+        QCOMPARE(world.clipboard.held->pixels.width(), 40);
+
+        action(window, u"pasteAction"_s)->trigger();
+        const auto &active = window.editor().history().activeLayer();
+        QCOMPARE(active.name, std::string("Layer 1"));
+        QCOMPARE(active.offsetX, 100);
+        QCOMPARE(active.offsetY, 50);
+        QCOMPARE(active.pixels.pixel(0, 0), white);
+    }
+
+    void cutTakesTheSelectionOffTheLayer()
+    {
+        World world;
+        const MainWindow window(world.services());
+        selectBox(window, {.left = 0, .top = 0, .right = 10, .bottom = 10});
+        action(window, u"cutAction"_s)->trigger();
+        QVERIFY(world.clipboard.held.has_value());
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(5, 5), Rgba {});
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(15, 5), white);
+    }
+
+    void aPictureFromElsewhereLandsInTheVisibleCorner()
+    {
+        World world;
+        click::domain::RgbaImage dot(3, 2);
+        world.clipboard.held = ClipboardImage {.pixels = dot, .mark = std::nullopt};
+        const MainWindow window(world.services());
+        action(window, u"pasteAction"_s)->trigger();
+        QCOMPARE(window.editor().history().activeLayer().pixels.width(), 3);
+        QCOMPARE(layerNames(window).size(), 2);
+    }
+
+    void pastingNothingSaysSo()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"pasteAction"_s)->trigger();
+        QCOMPARE(layerNames(window).size(), 1);
+        QVERIFY(!window.statusBar()->currentMessage().isEmpty());
+    }
+
+    void ctrlJMakesALayerOfTheSelection()
+    {
+        World world;
+        const MainWindow window(world.services());
+        selectBox(window, {.left = 10, .top = 10, .right = 30, .bottom = 20});
+        action(window, u"duplicateLayerAction"_s)->trigger();
+        const auto &active = window.editor().history().activeLayer();
+        QCOMPARE(active.bounds(),
+            (click::domain::PixelRect {.left = 10, .top = 10, .right = 30, .bottom = 20}));
+    }
+
+    void thePictureIsCroppedToTheSelection()
+    {
+        World world;
+        const MainWindow window(world.services());
+        selectBox(window, {.left = 10, .top = 20, .right = 110, .bottom = 70});
+        action(window, u"cropToSelectionAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().width(), 100);
+        QCOMPARE(window.editor().picture().height(), 50);
+        QCOMPARE(window.editor().picture().layers().front().offsetX, -10);
+        QCOMPARE(window.editor().selection(), nullptr);
+        action(window, u"undoAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().width(), 1920);
+    }
+
+    void theToolBarHasEveryToolWithItsKey()
+    {
+        World world;
+        const MainWindow window(world.services());
+        auto *bar = window.findChild<QToolBar *>(u"toolBar"_s);
+        QVERIFY(bar != nullptr);
+        QCOMPARE(
+            bar->actions().size(), static_cast<qsizetype>(click::application::toolOrder.size()));
+        QCOMPARE(action(window, u"brushAction"_s)->toolTip(), u"Brush (B)"_s);
+        QVERIFY(!action(window, u"handAction"_s)->icon().isNull());
+    }
+
+    void theZoomToolZoomsInAndWithAltOut()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        window.findChild<QAction *>(u"toolKey_Z"_s)->trigger();
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mouseClick(&canvas, Qt::LeftButton, {}, middle);
+        QVERIFY(canvas.zoom() > 1);
+        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::AltModifier, middle);
+        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::AltModifier, middle);
+        QVERIFY(canvas.zoom() < 1);
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
+    }
+
+    void theHandMovesThePictureInsteadOfPainting()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        window.findChild<QAction *>(u"toolKey_H"_s)->trigger();
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        const double before = canvas.viewport().origin().x;
+        QTest::mousePress(&canvas, Qt::LeftButton, {}, middle);
+        QTest::mouseMove(&canvas, middle + QPoint(50, 0));
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(50, 0));
+        QCOMPARE(canvas.viewport().origin().x, before + 50);
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
+    }
+
 private:
     static QMenu *menu(const MainWindow &window, const QString &name)
     {
@@ -857,6 +984,13 @@ private:
     static QAction *action(const MainWindow &window, const QString &name)
     {
         return window.findChild<QAction *>(name);
+    }
+
+    // uma seleção retangular como a arrastada daria
+    static void selectBox(const MainWindow &window, const click::domain::PixelRect &box)
+    {
+        window.editor().select(click::domain::Selection::rectangle(
+            window.editor().picture().width(), window.editor().picture().height(), box));
     }
 
     static QTabBar *tabs(const MainWindow &window)

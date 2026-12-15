@@ -1,6 +1,7 @@
 #include "app/version.h"
 #include "application/language_choice.h"
 #include "infrastructure/image_files.h"
+#include "infrastructure/qt_image_clipboard.h"
 #include "infrastructure/qt_text_renderer.h"
 #include "infrastructure/settings_language_store.h"
 #include "infrastructure/thread_pool_workers.h"
@@ -45,6 +46,7 @@ int run(int argc, char **argv)
     const click::infrastructure::ImageFileReader pictureReader;
     const click::infrastructure::ImageFileWriter pictureWriter;
     const click::infrastructure::QtTextRenderer textRenderer;
+    click::infrastructure::QtImageClipboard clipboard;
     click::infrastructure::ThreadPoolWorkers workers;
     click::ui::DialogPrompts prompts;
     click::ui::MainWindow window({.languages = languages,
@@ -52,6 +54,7 @@ int run(int argc, char **argv)
         .reader = pictureReader,
         .writer = pictureWriter,
         .text = textRenderer,
+        .clipboard = clipboard,
         .workers = workers,
         .prompts = prompts});
     // um arquivo dado na linha de comando abre de uma vez

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/image_clipboard.h"
 #include "application/interface_language.h"
 #include "application/open_pictures.h"
 #include "application/picture_file.h"
@@ -29,6 +30,7 @@ class QCloseEvent;
 class QLabel;
 class QMenu;
 class QTabBar;
+class QToolBar;
 
 namespace click::application {
 class LanguageChoice;
@@ -54,6 +56,7 @@ public:
         const application::PictureReader &reader;
         const application::PictureWriter &writer;
         const application::TextRenderer &text;
+        application::ImageClipboard &clipboard;
         application::Workers &workers;
         Prompts &prompts;
     };
@@ -99,11 +102,18 @@ private:
     void buildEditMenus();
     void buildLayerMenu();
     void buildSelectMenu();
+    void buildToolBar();
+    // O canvas da ferramenta: o que o botão esquerdo faz quando não pinta e o cursor.
+    void showTool(application::Tool tool);
     void layerCommand(
         QAction *action, const std::function<bool(application::PictureHistory &)> &command);
     void addLayer();
     void renameLayer();
     void addText(QPointF at);
+    void copy();
+    void cut();
+    void paste();
+    void buildImageMenu();
     void retranslate();
     void chooseLanguage(std::optional<application::InterfaceLanguage> language);
     void chooseFile();
@@ -132,6 +142,14 @@ private:
     const application::PictureReader &m_reader;
     const application::PictureWriter &m_writer;
     const application::TextRenderer &m_text;
+    application::ImageClipboard &m_clipboard;
+    // a última cópia deste app: colada, volta para o lugar de onde saiu, como no 1.x
+    struct Copied {
+        std::uint64_t mark = 0;
+        int left = 0;
+        int top = 0;
+    };
+    Copied m_copied;
     Prompts &m_prompts;
     std::unique_ptr<application::OpenPictures> m_pictures;
     // a figura que o editor mostra; difere da da frente só durante a troca
@@ -202,6 +220,9 @@ private:
     QAction *m_marqueeAction = nullptr;
     QAction *m_ellipseMarqueeAction = nullptr;
     QAction *m_lassoAction = nullptr;
+    QAction *m_handAction = nullptr;
+    QAction *m_zoomToolAction = nullptr;
+    QToolBar *m_toolBar = nullptr;
     QMenu *m_selectMenu = nullptr;
     QAction *m_selectAllAction = nullptr;
     QAction *m_deselectAction = nullptr;
@@ -209,6 +230,11 @@ private:
     QAction *m_deleteSelectionAction = nullptr;
     QAction *m_fillForegroundAction = nullptr;
     QAction *m_fillBackgroundAction = nullptr;
+    QAction *m_copyAction = nullptr;
+    QAction *m_cutAction = nullptr;
+    QAction *m_pasteAction = nullptr;
+    QMenu *m_imageMenu = nullptr;
+    QAction *m_cropToSelectionAction = nullptr;
     std::vector<std::pair<QAction *, application::Tool>> m_toolActions;
     QAction *m_swapColorsAction = nullptr;
     QAction *m_resetColorsAction = nullptr;

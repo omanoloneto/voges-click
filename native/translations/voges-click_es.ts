@@ -169,6 +169,10 @@
         <translation>Capa %1</translation>
     </message>
     <message>
+        <source>There is no picture to paste.</source>
+        <translation>No hay ninguna imagen para pegar.</translation>
+    </message>
+    <message>
         <source>&amp;File</source>
         <translation>&amp;Archivo</translation>
     </message>
@@ -317,6 +321,22 @@
         <translation>Lazo</translation>
     </message>
     <message>
+        <source>Hand</source>
+        <translation>Mano</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Zoom</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>Herramientas</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
         <source>&amp;Select</source>
         <translation>&amp;Selección</translation>
     </message>
@@ -343,6 +363,26 @@
     <message>
         <source>Fill with the &amp;background color</source>
         <translation>Rellenar con el color de f&amp;ondo</translation>
+    </message>
+    <message>
+        <source>Cu&amp;t</source>
+        <translation>Cor&amp;tar</translation>
+    </message>
+    <message>
+        <source>&amp;Copy</source>
+        <translation>&amp;Copiar</translation>
+    </message>
+    <message>
+        <source>&amp;Paste</source>
+        <translation>&amp;Pegar</translation>
+    </message>
+    <message>
+        <source>&amp;Image</source>
+        <translation>&amp;Imagen</translation>
+    </message>
+    <message>
+        <source>&amp;Crop to selection</source>
+        <translation>&amp;Recortar a la selección</translation>
     </message>
     <message>
         <source>S&amp;wap colors</source>

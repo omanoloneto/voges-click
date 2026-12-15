@@ -59,6 +59,14 @@ void PictureEditor::setSelection(std::shared_ptr<const domain::Selection> select
     Q_EMIT selectionChanged();
 }
 
+void PictureEditor::select(std::optional<domain::Selection> selection)
+{
+    cancelStroke();
+    setSelection(selection.has_value()
+            ? std::make_shared<const domain::Selection>(std::move(*selection))
+            : nullptr);
+}
+
 void PictureEditor::selectAll()
 {
     cancelStroke();
@@ -164,6 +172,12 @@ void PictureEditor::redo()
 
 void PictureEditor::showChange()
 {
+    // a figura mudou de tamanho, como num corte: a seleção era da figura de antes
+    if (const domain::Selection *inside = m_picture->selection.get(); inside != nullptr
+        && (inside->pictureWidth() != picture().width()
+            || inside->pictureHeight() != picture().height())) {
+        setSelection(nullptr);
+    }
     m_canvas.updatePicture(m_history->picture());
     Q_EMIT historyChanged();
 }
