@@ -113,6 +113,10 @@ click_add_test(tst_image_commands
     SOURCES application/tst_image_commands.cpp
     LIBRARIES click_application)
 
+click_add_test(tst_floating_piece
+    SOURCES application/tst_floating_piece.cpp
+    LIBRARIES click_application)
+
 click_add_test(tst_paint_stroke
     SOURCES application/tst_paint_stroke.cpp
     LIBRARIES click_application)

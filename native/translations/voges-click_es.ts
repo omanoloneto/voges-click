@@ -389,6 +389,10 @@
         <translation>Cor&amp;tar</translation>
     </message>
     <message>
+        <source>Free trans&amp;form</source>
+        <translation>Trans&amp;formación libre</translation>
+    </message>
+    <message>
         <source>&amp;Copy</source>
         <translation>&amp;Copiar</translation>
     </message>

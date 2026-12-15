@@ -249,6 +249,53 @@ std::optional<Selection> Selection::inverted() const
     return trimmed(m_pictureWidth, m_pictureHeight, picture, std::move(mask));
 }
 
+std::optional<Selection> Selection::transformed(const Affine &matrix) const
+{
+    const double determinant = matrix.a * matrix.d - matrix.b * matrix.c;
+    if (std::abs(determinant) < 1e-12) {
+        return std::nullopt;
+    }
+    const Affine back {.a = matrix.d / determinant,
+        .b = -matrix.b / determinant,
+        .c = -matrix.c / determinant,
+        .d = matrix.a / determinant,
+        .tx = (matrix.c * matrix.ty - matrix.d * matrix.tx) / determinant,
+        .ty = (matrix.b * matrix.tx - matrix.a * matrix.ty) / determinant};
+    const std::vector<Point> corners {matrix.map({.x = static_cast<double>(m_bounds.left),
+                                          .y = static_cast<double>(m_bounds.top)}),
+        matrix.map(
+            {.x = static_cast<double>(m_bounds.right), .y = static_cast<double>(m_bounds.top)}),
+        matrix.map(
+            {.x = static_cast<double>(m_bounds.right), .y = static_cast<double>(m_bounds.bottom)}),
+        matrix.map(
+            {.x = static_cast<double>(m_bounds.left), .y = static_cast<double>(m_bounds.bottom)})};
+    const PixelRect box =
+        boxAround(corners).intersected(pictureOf(m_pictureWidth, m_pictureHeight));
+    if (box.isEmpty()) {
+        return std::nullopt;
+    }
+    // quanto do ponto (x, y) estava dentro, misturando os quatro pixels em volta
+    const auto coverageAt = [this](double x, double y) {
+        const double fx = x - 0.5;
+        const double fy = y - 0.5;
+        const auto x0 = static_cast<int>(std::floor(fx));
+        const auto y0 = static_cast<int>(std::floor(fy));
+        const double wx = fx - x0;
+        const double wy = fy - y0;
+        return at(x0, y0) * (1 - wx) * (1 - wy) + at(x0 + 1, y0) * wx * (1 - wy)
+            + at(x0, y0 + 1) * (1 - wx) * wy + at(x0 + 1, y0 + 1) * wx * wy;
+    };
+    std::vector<std::uint8_t> mask(toSize(box.width()) * toSize(box.height()));
+    for (int y = box.top; y < box.bottom; ++y) {
+        for (int x = box.left; x < box.right; ++x) {
+            const Point from = back.map({.x = x + 0.5, .y = y + 0.5});
+            mask[toSize(y - box.top) * toSize(box.width()) + toSize(x - box.left)] =
+                toByte(coverageAt(from.x, from.y) / 255);
+        }
+    }
+    return trimmed(m_pictureWidth, m_pictureHeight, box, std::move(mask));
+}
+
 void Selection::keepInside(RgbaImage &painted, const RgbaImage &before, int left, int top) const
 {
     for (int y = 0; y < painted.height(); ++y) {
