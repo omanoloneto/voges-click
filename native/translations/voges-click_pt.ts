@@ -4,8 +4,16 @@
 <context>
     <name>click::ui::MainWindow</name>
     <message>
+        <source>Background</source>
+        <translation>Fundo</translation>
+    </message>
+    <message>
         <source>&amp;File</source>
         <translation>&amp;Arquivo</translation>
+    </message>
+    <message>
+        <source>&amp;Open…</source>
+        <translation>&amp;Abrir…</translation>
     </message>
     <message>
         <source>&amp;Language</source>
@@ -18,6 +26,98 @@
     <message>
         <source>&amp;Quit</source>
         <translation>Sai&amp;r</translation>
+    </message>
+    <message>
+        <source>&amp;Edit</source>
+        <translation>&amp;Editar</translation>
+    </message>
+    <message>
+        <source>&amp;Undo</source>
+        <translation>&amp;Desfazer</translation>
+    </message>
+    <message>
+        <source>&amp;Redo</source>
+        <translation>&amp;Refazer</translation>
+    </message>
+    <message>
+        <source>&amp;View</source>
+        <translation>E&amp;xibir</translation>
+    </message>
+    <message>
+        <source>Zoom &amp;in</source>
+        <translation>&amp;Aumentar o zoom</translation>
+    </message>
+    <message>
+        <source>Zoom &amp;out</source>
+        <translation>&amp;Diminuir o zoom</translation>
+    </message>
+    <message>
+        <source>&amp;Fit on screen</source>
+        <translation>A&amp;justar à janela</translation>
+    </message>
+    <message>
+        <source>&amp;Actual size</source>
+        <translation>&amp;Tamanho real</translation>
+    </message>
+    <message>
+        <source>&amp;Tools</source>
+        <translation>&amp;Ferramentas</translation>
+    </message>
+    <message>
+        <source>&amp;Brush</source>
+        <translation>&amp;Pincel</translation>
+    </message>
+    <message>
+        <source>&amp;Pencil</source>
+        <translation>&amp;Lápis</translation>
+    </message>
+    <message>
+        <source>&amp;Eraser</source>
+        <translation>&amp;Borracha</translation>
+    </message>
+    <message>
+        <source>&amp;Smaller brush</source>
+        <translation>Pincel &amp;menor</translation>
+    </message>
+    <message>
+        <source>&amp;Larger brush</source>
+        <translation>Pincel ma&amp;ior</translation>
+    </message>
+    <message>
+        <source>S&amp;ofter brush</source>
+        <translation>Pincel mais &amp;macio</translation>
+    </message>
+    <message>
+        <source>&amp;Harder brush</source>
+        <translation>Pincel mais &amp;duro</translation>
+    </message>
+    <message>
+        <source>%1 px, hardness %2%  ·  %3%</source>
+        <translation>%1 px, dureza %2%  ·  %3%</translation>
+    </message>
+    <message>
+        <source>Open picture</source>
+        <translation>Abrir imagem</translation>
+    </message>
+    <message>
+        <source>Pictures (%1)</source>
+        <translation>Imagens (%1)</translation>
+    </message>
+    <message>
+        <source>This file is not a picture, or it is damaged.</source>
+        <translation>Este arquivo não é uma imagem, ou está danificado.</translation>
+    </message>
+    <message>
+        <source>Voges Click does not open this kind of picture.</source>
+        <translation>O Voges Click não abre este tipo de imagem.</translation>
+    </message>
+    <message>
+        <source>This picture is too large to open.</source>
+        <translation>Esta imagem é grande demais para abrir.</translation>
+    </message>
+    <message>
+        <source>The file could not be read.</source>
+        <translation>Não foi possível ler o arquivo.</translation>
     </message>
 </context>
 </TS>

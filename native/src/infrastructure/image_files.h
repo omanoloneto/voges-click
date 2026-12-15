@@ -9,8 +9,12 @@ namespace click::infrastructure {
 // camada abre achatado se algum leitor do Qt souber lê-lo.
 class ImageFileReader final : public application::PictureReader {
 public:
-    [[nodiscard]] std::expected<application::ReadPicture, application::ReadFailure> read(
-        std::span<const std::uint8_t> bytes) const override;
+    [[nodiscard]] std::expected<application::ReadPicture, application::ReadFailure> readFile(
+        const std::filesystem::path &path) const override;
+
+    // Os bytes de um arquivo já lido.
+    [[nodiscard]] static std::expected<application::ReadPicture, application::ReadFailure> read(
+        std::span<const std::uint8_t> bytes);
 };
 
 // PSD pelo escritor próprio; PNG, JPEG e BMP pelos escritores de imagem do Qt.

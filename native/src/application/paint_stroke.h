@@ -1,6 +1,7 @@
 #pragma once
 
 #include "application/picture_history.h"
+#include "application/workers.h"
 #include "domain/document.h"
 #include "domain/pen_stroke.h"
 #include "domain/pixel_rect.h"
@@ -15,8 +16,10 @@ namespace click::application {
 // da figura, e a camada cresce até cobrir a figura toda.
 class PaintStroke {
 public:
-    // history precisa viver mais que o traço. start em pixels da figura.
-    PaintStroke(PictureHistory &history, const domain::Pen &pen, domain::Point start);
+    // history e workers precisam viver mais que o traço. start em pixels da figura.
+    // A área de cada movimento é pintada tile a tile, pelas workers.
+    PaintStroke(
+        PictureHistory &history, Workers &workers, const domain::Pen &pen, domain::Point start);
 
     // Falso quando a camada ativa está escondida: nada é pintado.
     [[nodiscard]] bool paints() const noexcept { return m_stroke.has_value(); }
@@ -36,6 +39,7 @@ private:
     std::optional<domain::PixelRect> paintArea(const domain::PixelRect &area);
 
     PictureHistory &m_history;
+    Workers &m_workers;
     domain::Document m_preview;
     domain::Layer m_before;
     domain::Layer m_live;
