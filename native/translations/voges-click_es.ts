@@ -16,6 +16,22 @@
         <translation>Guardar imagen</translation>
     </message>
     <message>
+        <source>Text</source>
+        <translation>Texto</translation>
+    </message>
+    <message>
+        <source>What to write</source>
+        <translation>Escribe el texto</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Negrita</translation>
+    </message>
+    <message>
+        <source>Size:</source>
+        <translation>Tamaño:</translation>
+    </message>
+    <message>
         <source>Rename layer</source>
         <translation>Cambiar nombre de la capa</translation>
     </message>
@@ -283,6 +299,50 @@
     <message>
         <source>Elli&amp;pse</source>
         <translation>&amp;Elipse</translation>
+    </message>
+    <message>
+        <source>Te&amp;xt</source>
+        <translation>Te&amp;xto</translation>
+    </message>
+    <message>
+        <source>Rectangular selection</source>
+        <translation>Selección rectangular</translation>
+    </message>
+    <message>
+        <source>Elliptical selection</source>
+        <translation>Selección elíptica</translation>
+    </message>
+    <message>
+        <source>Lasso</source>
+        <translation>Lazo</translation>
+    </message>
+    <message>
+        <source>&amp;Select</source>
+        <translation>&amp;Selección</translation>
+    </message>
+    <message>
+        <source>&amp;All</source>
+        <translation>Seleccionar &amp;todo</translation>
+    </message>
+    <message>
+        <source>&amp;Deselect</source>
+        <translation>&amp;Deseleccionar</translation>
+    </message>
+    <message>
+        <source>&amp;Invert</source>
+        <translation>&amp;Invertir selección</translation>
+    </message>
+    <message>
+        <source>&amp;Erase selection</source>
+        <translation>&amp;Borrar selección</translation>
+    </message>
+    <message>
+        <source>Fill with the &amp;foreground color</source>
+        <translation>Rellenar con el color &amp;frontal</translation>
+    </message>
+    <message>
+        <source>Fill with the &amp;background color</source>
+        <translation>Rellenar con el color de f&amp;ondo</translation>
     </message>
     <message>
         <source>S&amp;wap colors</source>

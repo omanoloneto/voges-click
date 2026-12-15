@@ -2,6 +2,7 @@
 
 #include "domain/picture_limits.h"
 
+#include <QCheckBox>
 #include <QColorDialog>
 #include <QCoreApplication>
 #include <QDialog>
@@ -9,8 +10,11 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QInputDialog>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QStringList>
 
@@ -36,6 +40,32 @@ QString filterOf(application::SaveFormat format)
     }
     return {};
 }
+
+// Enter confirma, como em todo diálogo; Shift+Enter fica com o campo, que começa outra linha.
+class EnterConfirms final : public QObject {
+public:
+    explicit EnterConfirms(QDialog &dialog)
+        : QObject(&dialog)
+        , m_dialog(dialog)
+    {
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (const auto *key = dynamic_cast<QKeyEvent *>(event);
+            key != nullptr && event->type() == QEvent::KeyPress) {
+            const bool enter = key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter;
+            if (enter && !key->modifiers().testFlag(Qt::ShiftModifier)) {
+                m_dialog.accept();
+                return true;
+            }
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    QDialog &m_dialog;
+};
 
 } // namespace
 
@@ -85,6 +115,35 @@ std::optional<ChosenFile> DialogPrompts::chooseSaveFile(
 void DialogPrompts::warn(QWidget *parent, const QString &title, const QString &message)
 {
     QMessageBox::warning(parent, title, message);
+}
+
+std::optional<TextRequest> DialogPrompts::askText(QWidget *parent)
+{
+    QDialog dialog(parent);
+    dialog.setWindowTitle(QCoreApplication::translate("Prompts", "Text"));
+    auto *text = new QPlainTextEdit(&dialog);
+    text->setPlaceholderText(QCoreApplication::translate("Prompts", "What to write"));
+    text->installEventFilter(new EnterConfirms(dialog));
+    auto *size = new QSpinBox(&dialog);
+    size->setRange(4, 1000);
+    size->setValue(m_textSize);
+    size->setSuffix(u" px"_s);
+    auto *bold = new QCheckBox(QCoreApplication::translate("Prompts", "Bold"), &dialog);
+    bold->setChecked(m_textBold);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    auto *form = new QFormLayout(&dialog);
+    form->addRow(text);
+    form->addRow(QCoreApplication::translate("Prompts", "Size:"), size);
+    form->addRow(bold);
+    form->addRow(buttons);
+    if (dialog.exec() != QDialog::Accepted || text->toPlainText().trimmed().isEmpty()) {
+        return std::nullopt;
+    }
+    m_textSize = size->value();
+    m_textBold = bold->isChecked();
+    return TextRequest {.text = text->toPlainText(), .size = m_textSize, .bold = m_textBold};
 }
 
 std::optional<QString> DialogPrompts::askLayerName(QWidget *parent, const QString &current)

@@ -8,7 +8,13 @@ function(click_add_test name)
         PRIVATE CLICK_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
     click_enable_warnings(${name})
     add_test(NAME ${name} COMMAND ${name})
-    set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    set(environment "QT_QPA_PLATFORM=offscreen")
+    if(WIN32)
+        # a plataforma offscreen do Windows não acha sozinha as fontes do sistema
+        file(TO_CMAKE_PATH "$ENV{WINDIR}/Fonts" fonts)
+        list(APPEND environment "QT_QPA_FONTDIR=${fonts}")
+    endif()
+    set_tests_properties(${name} PROPERTIES ENVIRONMENT "${environment}")
 endfunction()
 
 click_add_test(tst_picture_limits
@@ -79,12 +85,24 @@ click_add_test(tst_tool_settings
     SOURCES application/tst_tool_settings.cpp
     LIBRARIES click_application)
 
+click_add_test(tst_selection
+    SOURCES domain/tst_selection.cpp
+    LIBRARIES click_domain)
+
 click_add_test(tst_marks
     SOURCES domain/tst_marks.cpp
     LIBRARIES click_domain)
 
 click_add_test(tst_mark_drag
     SOURCES application/tst_mark_drag.cpp
+    LIBRARIES click_application)
+
+click_add_test(tst_text_layer
+    SOURCES application/tst_text_layer.cpp application/fake_text_renderer.h
+    LIBRARIES click_application)
+
+click_add_test(tst_selection_commands
+    SOURCES application/tst_selection_commands.cpp
     LIBRARIES click_application)
 
 click_add_test(tst_paint_stroke
@@ -119,6 +137,10 @@ click_add_test(tst_psd
     SOURCES infrastructure/tst_psd.cpp
     LIBRARIES click_infrastructure)
 
+click_add_test(tst_qt_text_renderer
+    SOURCES infrastructure/tst_qt_text_renderer.cpp
+    LIBRARIES click_infrastructure)
+
 click_add_test(tst_image_files
     SOURCES infrastructure/tst_image_files.cpp
     LIBRARIES click_infrastructure)
@@ -137,7 +159,8 @@ click_add_test(tst_viewport
 
 click_add_test(tst_main_window
     SOURCES ui/tst_main_window.cpp application/fake_language_store.h
-        application/fake_picture_reader.h application/fake_picture_writer.h ui/fake_prompts.h
+        application/fake_picture_reader.h application/fake_picture_writer.h
+        application/fake_text_renderer.h ui/fake_prompts.h
     LIBRARIES click_ui)
 
 add_subdirectory(layering)

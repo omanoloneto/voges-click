@@ -5,6 +5,7 @@
 #include "application/picture_file.h"
 #include "application/picture_history.h"
 #include "application/picture_source.h"
+#include "application/text_layer.h"
 #include "application/tool_settings.h"
 #include "application/workers.h"
 #include "ui/viewport.h"
@@ -52,6 +53,7 @@ public:
         InterfaceTranslator &translator;
         const application::PictureReader &reader;
         const application::PictureWriter &writer;
+        const application::TextRenderer &text;
         application::Workers &workers;
         Prompts &prompts;
     };
@@ -96,10 +98,12 @@ private:
     void buildMenus();
     void buildEditMenus();
     void buildLayerMenu();
+    void buildSelectMenu();
     void layerCommand(
         QAction *action, const std::function<bool(application::PictureHistory &)> &command);
     void addLayer();
     void renameLayer();
+    void addText(QPointF at);
     void retranslate();
     void chooseLanguage(std::optional<application::InterfaceLanguage> language);
     void chooseFile();
@@ -127,6 +131,7 @@ private:
     InterfaceTranslator &m_translator;
     const application::PictureReader &m_reader;
     const application::PictureWriter &m_writer;
+    const application::TextRenderer &m_text;
     Prompts &m_prompts;
     std::unique_ptr<application::OpenPictures> m_pictures;
     // a figura que o editor mostra; difere da da frente só durante a troca
@@ -193,6 +198,17 @@ private:
     QAction *m_lineAction = nullptr;
     QAction *m_rectangleAction = nullptr;
     QAction *m_ellipseAction = nullptr;
+    QAction *m_textAction = nullptr;
+    QAction *m_marqueeAction = nullptr;
+    QAction *m_ellipseMarqueeAction = nullptr;
+    QAction *m_lassoAction = nullptr;
+    QMenu *m_selectMenu = nullptr;
+    QAction *m_selectAllAction = nullptr;
+    QAction *m_deselectAction = nullptr;
+    QAction *m_invertSelectionAction = nullptr;
+    QAction *m_deleteSelectionAction = nullptr;
+    QAction *m_fillForegroundAction = nullptr;
+    QAction *m_fillBackgroundAction = nullptr;
     std::vector<std::pair<QAction *, application::Tool>> m_toolActions;
     QAction *m_swapColorsAction = nullptr;
     QAction *m_resetColorsAction = nullptr;

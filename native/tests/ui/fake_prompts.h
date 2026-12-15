@@ -16,6 +16,7 @@ public:
     std::optional<QString> layerNameAnswer;
     std::optional<QSize> sizeAnswer;
     std::optional<click::domain::Rgba> colorAnswer;
+    std::optional<click::ui::TextRequest> textAnswer;
     std::optional<QSize> askedSize;
 
     [[nodiscard]] click::ui::UnsavedChoice askToSave(
@@ -48,6 +49,11 @@ public:
     {
         askedSize = initial;
         return sizeAnswer;
+    }
+
+    [[nodiscard]] std::optional<click::ui::TextRequest> askText(QWidget * /*parent*/) override
+    {
+        return textAnswer;
     }
 
     [[nodiscard]] std::optional<QString> askLayerName(

@@ -10,10 +10,11 @@ namespace click::application {
 using domain::PixelRect;
 
 void repaint(const domain::Layer &before, domain::Layer &live, const PixelRect &area,
-    Workers &workers, const Painter &paint)
+    Workers &workers, const Painter &paint, const domain::Selection *inside)
 {
+    const PixelRect reach = inside == nullptr ? area : area.intersected(inside->bounds());
     const PixelRect local =
-        area.intersected(before.bounds()).translated(-before.offsetX, -before.offsetY);
+        reach.intersected(before.bounds()).translated(-before.offsetX, -before.offsetY);
     if (local.isEmpty()) {
         return;
     }
@@ -33,11 +34,17 @@ void repaint(const domain::Layer &before, domain::Layer &live, const PixelRect &
         }
     }
     std::vector<std::optional<domain::RgbaImage>> patches(pieces.size());
-    workers.run(pieces.size(), [&before, &pieces, &patches, &paint](std::size_t index) {
+    workers.run(pieces.size(), [&before, &pieces, &patches, &paint, inside](std::size_t index) {
         const PixelRect &piece = pieces[index];
         domain::RgbaImage patch = before.pixels.region(piece);
         const PixelRect inPicture = piece.translated(before.offsetX, before.offsetY);
-        paint(patch, inPicture.left, inPicture.top, inPicture);
+        if (inside == nullptr) {
+            paint(patch, inPicture.left, inPicture.top, inPicture);
+        } else {
+            const domain::RgbaImage was = patch;
+            paint(patch, inPicture.left, inPicture.top, inPicture);
+            inside->keepInside(patch, was, inPicture.left, inPicture.top);
+        }
         patches[index] = std::move(patch);
     });
     for (std::size_t index = 0; index < pieces.size(); ++index) {

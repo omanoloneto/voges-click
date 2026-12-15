@@ -30,6 +30,8 @@ add_library(click_domain STATIC
     picture_limits.h
     pixel_rect.h
     rgba_image.cpp
+    selection.cpp
+    selection.h
     rgba_image.h
     tiled_image.cpp
     tiled_image.h

@@ -21,9 +21,11 @@ bool isEmpty(const Mark &mark)
 
 } // namespace
 
-MarkDrag::MarkDrag(PictureHistory &history, Workers &workers, const Mark &mark)
+MarkDrag::MarkDrag(
+    PictureHistory &history, Workers &workers, const Mark &mark, const domain::Selection *inside)
     : m_history(history)
     , m_workers(workers)
+    , m_inside(inside)
     , m_preview(history.picture())
     , m_before(history.activeLayer())
     , m_live(m_before)
@@ -53,10 +55,12 @@ std::optional<PixelRect> MarkDrag::update(const Mark &mark)
     if (area.isEmpty()) {
         return std::nullopt;
     }
-    repaint(m_before, m_live, area, m_workers,
+    repaint(
+        m_before, m_live, area, m_workers,
         [this](domain::RgbaImage &pixels, int left, int top, const PixelRect &part) {
             std::visit([&](const auto &each) { each.paint(pixels, left, top, part); }, m_mark);
-        });
+        },
+        m_inside);
     m_preview = m_preview.replacing(m_live);
     return area;
 }

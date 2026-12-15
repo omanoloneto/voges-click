@@ -5,6 +5,7 @@
 #include "domain/picture_limits.h"
 #include "infrastructure/psd_reader.h"
 #include "infrastructure/psd_writer.h"
+#include "infrastructure/qimage_pixels.h"
 #include "infrastructure/tga_reader.h"
 
 #include <QBuffer>
@@ -50,18 +51,6 @@ QByteArray viewOf(std::span<const std::uint8_t> bytes)
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     const auto *data = reinterpret_cast<const char *>(bytes.data());
     return QByteArray::fromRawData(data, static_cast<qsizetype>(bytes.size()));
-}
-
-RgbaImage toRgba(const QImage &image)
-{
-    const QImage straight = image.convertToFormat(QImage::Format_RGBA8888);
-    RgbaImage pixels(straight.width(), straight.height());
-    const std::size_t rowBytes = toSize(straight.width()) * domain::bytesPerPixel;
-    for (int y = 0; y < straight.height(); ++y) {
-        std::memcpy(pixels.bytes().subspan(toSize(y) * rowBytes, rowBytes).data(),
-            straight.constScanLine(y), rowBytes);
-    }
-    return pixels;
 }
 
 // A figura pronta; para os formatos sem transparência, sobre branco, como o 1.x.
@@ -162,7 +151,7 @@ std::expected<ReadPicture, ReadFailure> ImageFileReader::read(std::span<const st
         if (!domain::isValidPictureSize(image.width(), image.height())) {
             return Failure(ReadFailure::TooLarge);
         }
-        return flatPicture(toRgba(image), loss);
+        return flatPicture(rgbaOf(image), loss);
     }
     if (psd) {
         return Failure(ReadFailure::Unsupported);

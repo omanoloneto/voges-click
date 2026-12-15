@@ -1,6 +1,7 @@
 #include "application/fake_language_store.h"
 #include "application/fake_picture_reader.h"
 #include "application/fake_picture_writer.h"
+#include "application/fake_text_renderer.h"
 #include "application/language_choice.h"
 #include "ui/canvas_view.h"
 #include "ui/fake_prompts.h"
@@ -21,6 +22,7 @@
 #include <QTest>
 #include <QToolButton>
 
+#include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
@@ -44,6 +46,7 @@ struct World {
             .translator = translator,
             .reader = reader,
             .writer = writer,
+            .text = text,
             .workers = workers,
             .prompts = prompts};
     }
@@ -53,6 +56,7 @@ struct World {
     InterfaceTranslator translator;
     FakePictureReader reader;
     FakePictureWriter writer;
+    FakeTextRenderer text;
     SequentialWorkers workers;
     FakePrompts prompts;
 };
@@ -749,6 +753,99 @@ private Q_SLOTS:
         QCOMPARE(pixels.pixel(1919, 1079), white);
         action(window, u"undoAction"_s)->trigger();
         QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
+    }
+
+    void theTextToolWritesWhereTheClickIsOnANewLayer()
+    {
+        World world;
+        world.prompts.textAnswer = TextRequest {.text = u"Olá"_s, .size = 30, .bold = true};
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        window.findChild<QAction *>(u"toolKey_T"_s)->trigger();
+        QCOMPARE(window.editor().tools().tool(), Tool::Text);
+        CanvasView &canvas = window.canvas();
+        QTest::mouseClick(
+            &canvas, Qt::LeftButton, {}, QPoint(canvas.width() / 2, canvas.height() / 2));
+
+        QCOMPARE(world.text.asked, std::string("Olá"));
+        QCOMPARE(world.text.askedStyle.size, 30.0);
+        QCOMPARE(layerNames(window), (QStringList {u"Olá"_s, u"Background"_s}));
+        // o meio da vista cai a meio pixel de 960 conforme a largura do canvas em cada sistema
+        QVERIFY(std::abs(window.editor().history().activeLayer().offsetX - 960) <= 1);
+    }
+
+    void draggingTheMarqueeSelectsAndAClickDeselects()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        window.findChild<QAction *>(u"toolKey_M"_s)->trigger();
+        QCOMPARE(window.editor().tools().tool(), Tool::Marquee);
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mousePress(&canvas, Qt::LeftButton, {}, middle);
+        QTest::mouseMove(&canvas, middle + QPoint(40, 30));
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(40, 30));
+
+        const click::domain::Selection *selection = window.editor().selection();
+        QVERIFY(selection != nullptr);
+        // o meio da vista cai a meio pixel de (960, 540) conforme o tamanho do canvas em cada
+        // sistema
+        // a caixa cresce até pixels inteiros: um começo no meio de um pixel ganha uma coluna
+        QVERIFY(selection->bounds().width() == 40 || selection->bounds().width() == 41);
+        QVERIFY(selection->bounds().height() == 30 || selection->bounds().height() == 31);
+        QVERIFY(std::abs(selection->bounds().left - 960) <= 1);
+        QVERIFY(std::abs(selection->bounds().top - 540) <= 1);
+        QVERIFY(action(window, u"deleteSelectionAction"_s)->isEnabled());
+
+        QTest::mouseClick(&canvas, Qt::LeftButton, {}, middle);
+        QCOMPARE(window.editor().selection(), nullptr);
+    }
+
+    void selectAllInvertAndDeselect()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"selectAllAction"_s)->trigger();
+        QVERIFY(window.editor().selection() != nullptr);
+        action(window, u"invertSelectionAction"_s)->trigger();
+        QCOMPARE(window.editor().selection(), nullptr);
+        action(window, u"invertSelectionAction"_s)->trigger();
+        QVERIFY(window.editor().selection() != nullptr);
+        action(window, u"deselectAction"_s)->trigger();
+        QCOMPARE(window.editor().selection(), nullptr);
+    }
+
+    void deleteAndFillWorkOnTheSelection()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"selectAllAction"_s)->trigger();
+        action(window, u"deleteSelectionAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(5, 5), Rgba {});
+        action(window, u"fillForegroundAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(5, 5), black);
+        action(window, u"deselectAction"_s)->trigger();
+        action(window, u"fillBackgroundAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(1919, 0), white);
+    }
+
+    void eachPictureKeepsItsSelection()
+    {
+        World world;
+        world.prompts.sizeAnswer = QSize(10, 10);
+        const MainWindow window(world.services());
+        action(window, u"selectAllAction"_s)->trigger();
+        action(window, u"newAction"_s)->trigger();
+        QCOMPARE(window.editor().selection(), nullptr);
+        action(window, u"previousPictureAction"_s)->trigger();
+        QVERIFY(window.editor().selection() != nullptr);
     }
 
 private:

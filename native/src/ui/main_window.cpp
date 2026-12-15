@@ -9,6 +9,7 @@
 #include "ui/layers_panel.h"
 #include "ui/picture_editor.h"
 #include "ui/prompts.h"
+#include "ui/selection_overlay.h"
 #include "ui/tool_options_bar.h"
 
 #include <QAction>
@@ -129,6 +130,7 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     , m_translator(services.translator)
     , m_reader(services.reader)
     , m_writer(services.writer)
+    , m_text(services.text)
     , m_prompts(services.prompts)
     , m_tabs(new QTabBar(this))
     , m_canvas(new CanvasView(this))
@@ -153,11 +155,12 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     column->addWidget(m_canvas, 1);
     setCentralWidget(desk);
     // NOLINTBEGIN(cppcoreguidelines-prefer-member-initializer): precisam das figuras, feitas acima
-    m_editor = new PictureEditor(*m_canvas, services.workers, m_pictures->active().history, this);
+    m_editor = new PictureEditor(*m_canvas, services.workers, m_pictures->active(), this);
     m_shown = &m_pictures->active();
     m_layersPanel = new LayersPanel(*m_editor, this);
     m_colorPanel = new ColorPanel(*m_editor, m_prompts, this);
     // NOLINTEND(cppcoreguidelines-prefer-member-initializer)
+    new SelectionOverlay(*m_canvas, *m_editor);
     statusBar()->addPermanentWidget(m_status);
     addDockWidget(Qt::RightDockWidgetArea, m_colorPanel);
     addDockWidget(Qt::RightDockWidgetArea, m_layersPanel);
@@ -165,8 +168,10 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     buildMenus();
     buildEditMenus();
     buildLayerMenu();
+    buildSelectMenu();
     connect(m_editor, &PictureEditor::historyChanged, this, &MainWindow::refreshHistory);
     connect(m_canvas, &CanvasView::zoomChanged, this, &MainWindow::showStatus);
+    connect(m_editor, &PictureEditor::textRequested, this, &MainWindow::addText);
     connect(m_tabs, &QTabBar::currentChanged, this, [this](int index) {
         if (!m_refreshingTabs && index >= 0) {
             m_pictures->activate(static_cast<std::size_t>(index));
@@ -336,8 +341,12 @@ void MainWindow::buildEditMenus()
     m_lineAction = tool(u"lineAction"_s, application::Tool::Line);
     m_rectangleAction = tool(u"rectangleAction"_s, application::Tool::Rectangle);
     m_ellipseAction = tool(u"ellipseAction"_s, application::Tool::Ellipse);
+    m_textAction = tool(u"textAction"_s, application::Tool::Text);
+    m_marqueeAction = tool(u"marqueeAction"_s, application::Tool::Marquee);
+    m_ellipseMarqueeAction = tool(u"ellipseMarqueeAction"_s, application::Tool::EllipseMarquee);
+    m_lassoAction = tool(u"lassoAction"_s, application::Tool::Lasso);
     // a letra escolhe a ferramenta, e as que dividem a letra se revezam, com ou sem Shift
-    for (const char letter : {'I', 'B', 'E', 'G', 'U'}) {
+    for (const char letter : {'M', 'L', 'I', 'B', 'E', 'G', 'U', 'T'}) {
         auto *key = new QAction(this);
         key->setObjectName(u"toolKey_"_s + QChar::fromLatin1(letter));
         const auto code = static_cast<Qt::Key>(Qt::Key_A + (letter - 'A'));
@@ -389,6 +398,44 @@ void MainWindow::buildEditMenus()
         }
         showStatus();
     });
+}
+
+void MainWindow::buildSelectMenu()
+{
+    m_selectMenu = menuBar()->addMenu(QString());
+    m_selectMenu->setObjectName(u"selectMenu"_s);
+    m_selectAllAction = menuAction(
+        m_selectMenu, u"selectAllAction"_s, QKeySequence::keyBindings(QKeySequence::SelectAll));
+    m_deselectAction =
+        menuAction(m_selectMenu, u"deselectAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_D)});
+    m_invertSelectionAction = menuAction(
+        m_selectMenu, u"invertSelectionAction"_s, {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_I)});
+    connect(m_selectAllAction, &QAction::triggered, m_editor, &PictureEditor::selectAll);
+    connect(m_deselectAction, &QAction::triggered, m_editor, &PictureEditor::deselect);
+    connect(
+        m_invertSelectionAction, &QAction::triggered, m_editor, &PictureEditor::invertSelection);
+    // o Delete do Mac é a tecla de apagar para trás
+    m_editMenu->addSeparator();
+    m_deleteSelectionAction = menuAction(m_editMenu, u"deleteSelectionAction"_s,
+        {QKeySequence(Qt::Key_Delete), QKeySequence(Qt::Key_Backspace)});
+    m_fillForegroundAction = menuAction(m_editMenu, u"fillForegroundAction"_s,
+        {QKeySequence(Qt::ALT | Qt::Key_Delete), QKeySequence(Qt::ALT | Qt::Key_Backspace),
+            QKeySequence(Qt::SHIFT | Qt::Key_F5)});
+    m_fillBackgroundAction = menuAction(m_editMenu, u"fillBackgroundAction"_s,
+        {QKeySequence(Qt::CTRL | Qt::Key_Delete), QKeySequence(Qt::CTRL | Qt::Key_Backspace)});
+    connect(
+        m_deleteSelectionAction, &QAction::triggered, m_editor, &PictureEditor::deleteSelection);
+    connect(m_fillForegroundAction, &QAction::triggered, this,
+        [this] { m_editor->fillSelection(false); });
+    connect(m_fillBackgroundAction, &QAction::triggered, this,
+        [this] { m_editor->fillSelection(true); });
+    connect(m_editor, &PictureEditor::selectionChanged, this, [this] {
+        const bool selected = m_editor->selection() != nullptr;
+        m_deselectAction->setEnabled(selected);
+        m_deleteSelectionAction->setEnabled(selected);
+    });
+    m_deselectAction->setEnabled(false);
+    m_deleteSelectionAction->setEnabled(false);
 }
 
 void MainWindow::buildLayerMenu()
@@ -467,6 +514,22 @@ void MainWindow::addLayer()
     });
 }
 
+void MainWindow::addText(QPointF at)
+{
+    const auto request = m_prompts.askText(this);
+    if (!request.has_value()) {
+        return;
+    }
+    const std::string text = request->text.toStdString();
+    const application::TextStyle style {.size = static_cast<double>(request->size),
+        .bold = request->bold,
+        .color = m_editor->tools().foreground()};
+    const domain::Point point {.x = at.x(), .y = at.y()};
+    m_editor->apply([this, &text, &style, point](application::PictureHistory &history) {
+        return application::addTextLayer(history, m_text, text, point, style);
+    });
+}
+
 void MainWindow::renameLayer()
 {
     const domain::Layer &layer = m_editor->history().activeLayer();
@@ -515,6 +578,17 @@ void MainWindow::retranslate()
     m_lineAction->setText(tr("L&ine"));
     m_rectangleAction->setText(tr("&Rectangle"));
     m_ellipseAction->setText(tr("Elli&pse"));
+    m_textAction->setText(tr("Te&xt"));
+    m_marqueeAction->setText(tr("Rectangular selection"));
+    m_ellipseMarqueeAction->setText(tr("Elliptical selection"));
+    m_lassoAction->setText(tr("Lasso"));
+    m_selectMenu->setTitle(tr("&Select"));
+    m_selectAllAction->setText(tr("&All"));
+    m_deselectAction->setText(tr("&Deselect"));
+    m_invertSelectionAction->setText(tr("&Invert"));
+    m_deleteSelectionAction->setText(tr("&Erase selection"));
+    m_fillForegroundAction->setText(tr("Fill with the &foreground color"));
+    m_fillBackgroundAction->setText(tr("Fill with the &background color"));
     m_swapColorsAction->setText(tr("S&wap colors"));
     m_resetColorsAction->setText(tr("&Default colors"));
     m_layerMenu->setTitle(tr("&Layer"));
@@ -610,7 +684,7 @@ void MainWindow::showActive()
             m_views.insert_or_assign(m_shown, m_canvas->viewport());
         }
         m_shown = &active;
-        m_editor->show(active.history);
+        m_editor->show(active);
         if (const auto view = m_views.find(&active); view != m_views.end()) {
             m_canvas->restoreViewport(view->second);
             m_views.erase(view);

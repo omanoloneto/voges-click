@@ -38,11 +38,15 @@ RgbaImage layerInPicture(const domain::Layer &layer, const PixelRect &picture)
 } // namespace
 
 std::optional<domain::Layer> filledLayer(const domain::Document &picture,
-    const domain::Layer &layer, int x, int y, domain::Rgba color, double opacity, int tolerance)
+    const domain::Layer &layer, int x, int y, domain::Rgba color, double opacity, int tolerance,
+    const domain::Selection *inside)
 {
     const PixelRect whole {
         .left = 0, .top = 0, .right = picture.width(), .bottom = picture.height()};
     if (!layer.visible || x < 0 || y < 0 || x >= whole.right || y >= whole.bottom) {
+        return std::nullopt;
+    }
+    if (inside != nullptr && inside->at(x, y) == 0) {
         return std::nullopt;
     }
     color.a = 255;
@@ -57,11 +61,15 @@ std::optional<domain::Layer> filledLayer(const domain::Document &picture,
         .bottom = patch->top + patch->pixels.height()}
                               .translated(-filled.offsetX, -filled.offsetY);
     RgbaImage under = filled.pixels.region(box);
+    const RgbaImage was = under;
     const std::size_t rowBytes = toSize(box.width()) * domain::bytesPerPixel;
     for (int row = 0; row < box.height(); ++row) {
         const std::size_t at = toSize(row) * rowBytes;
         domain::blendRow(domain::BlendMode::Normal, opacity,
             patch->pixels.bytes().subspan(at, rowBytes), under.bytes().subspan(at, rowBytes));
+    }
+    if (inside != nullptr) {
+        inside->keepInside(under, was, patch->left, patch->top);
     }
     filled.pixels = filled.pixels.patched(under, box.left, box.top);
     return filled;

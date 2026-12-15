@@ -6,6 +6,7 @@
 #include "application/interface_language.h"
 #include "application/language_choice.h"
 #include "application/language_store.h"
+#include "application/text_layer.h"
 #include "application/tool_settings.h"
 #include "domain/compositor.h"
 #include "infrastructure/thread_pool_workers.h"
@@ -91,6 +92,17 @@ public:
     }
 };
 
+class NoText final : public application::TextRenderer {
+public:
+    [[nodiscard]] std::optional<domain::RgbaImage> render(
+        std::string_view text, const application::TextStyle &style) const override
+    {
+        static_cast<void>(text);
+        static_cast<void>(style);
+        return std::nullopt;
+    }
+};
+
 class NoPrompts final : public ui::Prompts {
 public:
     [[nodiscard]] ui::UnsavedChoice askToSave(QWidget *parent, const QString &name) override
@@ -128,6 +140,12 @@ public:
     {
         static_cast<void>(parent);
         static_cast<void>(initial);
+        return std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<ui::TextRequest> askText(QWidget *parent) override
+    {
+        static_cast<void>(parent);
         return std::nullopt;
     }
 
@@ -427,12 +445,14 @@ int run(int argc, char **argv)
     ui::InterfaceTranslator translator;
     const NoPictureReader reader;
     const NoPictureWriter writer;
+    const NoText text;
     infrastructure::ThreadPoolWorkers workers;
     NoPrompts prompts;
     ui::MainWindow window({.languages = languages,
         .translator = translator,
         .reader = reader,
         .writer = writer,
+        .text = text,
         .workers = workers,
         .prompts = prompts});
     window.resize(1280, 860);

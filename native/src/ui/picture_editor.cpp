@@ -2,6 +2,7 @@
 
 #include "application/fill.h"
 #include "application/layer_commands.h"
+#include "application/selection_commands.h"
 #include "domain/compositor.h"
 #include "ui/canvas_view.h"
 
@@ -27,11 +28,12 @@ domain::Point pointOf(QPointF at)
 } // namespace
 
 PictureEditor::PictureEditor(CanvasView &canvas, application::Workers &workers,
-    application::PictureHistory &picture, QObject *parent)
+    application::OpenPicture &picture, QObject *parent)
     : QObject(parent)
     , m_canvas(canvas)
     , m_workers(workers)
-    , m_history(&picture)
+    , m_picture(&picture)
+    , m_history(&picture.history)
 {
     connect(&m_canvas, &CanvasView::penPressed, this, &PictureEditor::press);
     connect(&m_canvas, &CanvasView::penMoved, this, &PictureEditor::move);
@@ -39,14 +41,71 @@ PictureEditor::PictureEditor(CanvasView &canvas, application::Workers &workers,
     m_canvas.showPicture(m_history->picture());
 }
 
-void PictureEditor::show(application::PictureHistory &picture)
+void PictureEditor::show(application::OpenPicture &picture)
 {
     cancelStroke();
     // o balde em andamento era da figura de antes
     m_fillingPicture = nullptr;
-    m_history = &picture;
+    m_picture = &picture;
+    m_history = &picture.history;
     m_canvas.showPicture(m_history->picture());
     Q_EMIT historyChanged();
+    Q_EMIT selectionChanged();
+}
+
+void PictureEditor::setSelection(std::shared_ptr<const domain::Selection> selection)
+{
+    m_picture->selection = std::move(selection);
+    Q_EMIT selectionChanged();
+}
+
+void PictureEditor::selectAll()
+{
+    cancelStroke();
+    const domain::Document &picture = m_history->picture();
+    setSelection(std::make_shared<const domain::Selection>(
+        domain::Selection::all(picture.width(), picture.height())));
+}
+
+void PictureEditor::deselect()
+{
+    cancelStroke();
+    if (m_picture->selection != nullptr) {
+        setSelection(nullptr);
+    }
+}
+
+void PictureEditor::invertSelection()
+{
+    cancelStroke();
+    if (m_picture->selection == nullptr) {
+        selectAll();
+        return;
+    }
+    auto inverted = m_picture->selection->inverted();
+    setSelection(inverted.has_value()
+            ? std::make_shared<const domain::Selection>(std::move(*inverted))
+            : nullptr);
+}
+
+void PictureEditor::deleteSelection()
+{
+    const std::shared_ptr<const domain::Selection> inside = m_picture->selection;
+    if (inside == nullptr) {
+        return;
+    }
+    apply([this, &inside](application::PictureHistory &history) {
+        return application::clearSelected(history, m_workers, *inside);
+    });
+}
+
+void PictureEditor::fillSelection(bool background)
+{
+    const domain::Rgba color = background ? m_tools.background() : m_tools.foreground();
+    const std::shared_ptr<const domain::Selection> inside = m_picture->selection;
+    apply([this, color, &inside](application::PictureHistory &history) {
+        return application::fillSelected(history, m_workers, color, inside.get());
+    });
 }
 
 void PictureEditor::setActiveLayer(int id)
@@ -113,6 +172,10 @@ void PictureEditor::press(QPointF at, qreal pressure)
 {
     cancelStroke();
     const application::Tool tool = m_tools.tool();
+    if (application::selects(tool)) {
+        startSelecting(at);
+        return;
+    }
     // Alt + clique pega a cor enquanto se pinta, como no 1.x
     if (tool == application::Tool::Picker
         || QGuiApplication::keyboardModifiers().testFlag(Qt::AltModifier)) {
@@ -123,18 +186,24 @@ void PictureEditor::press(QPointF at, qreal pressure)
         fill(at);
         return;
     }
+    if (tool == application::Tool::Text) {
+        Q_EMIT textRequested(at);
+        return;
+    }
     if (tool == application::Tool::Gradient || application::shapeOf(tool).has_value()) {
         const domain::Point start = pointOf(at);
         m_markStart =
             tool == application::Tool::Gradient ? start : domain::snapped(start, m_tools.size());
-        m_markDrag.emplace(*m_history, m_workers, markTo(at));
+        m_paintInside = m_picture->selection;
+        m_markDrag.emplace(*m_history, m_workers, markTo(at), m_paintInside.get());
         return;
     }
     const std::optional<domain::Pen> pen = m_tools.pen();
     if (!pen.has_value()) {
         return;
     }
-    m_stroke.emplace(*m_history, m_workers, *pen, pointOf(at), pressure);
+    m_paintInside = m_picture->selection;
+    m_stroke.emplace(*m_history, m_workers, *pen, pointOf(at), pressure, m_paintInside.get());
     if (m_stroke->paints()) {
         m_canvas.updatePicture(m_stroke->preview());
     }
@@ -189,13 +258,15 @@ void PictureEditor::fill(QPointF at)
     const domain::Rgba color = m_tools.foreground();
     const double opacity = m_tools.opacity();
     const int tolerance = m_tools.tolerance();
+    const std::shared_ptr<const domain::Selection> inside = m_picture->selection;
     m_filling->setFuture(QtConcurrent::run(
         // numa thread de trabalho, o que escapar derrubaria o app; faltar memória numa figura
         // grande só deixa de pintar. O que o clang-tidy vê é a cópia do resultado.
         // NOLINTNEXTLINE(bugprone-exception-escape)
-        [picture, layer, x, y, color, opacity, tolerance] -> std::optional<domain::Layer> {
+        [picture, layer, x, y, color, opacity, tolerance, inside] -> std::optional<domain::Layer> {
             try {
-                return application::filledLayer(picture, layer, x, y, color, opacity, tolerance);
+                return application::filledLayer(
+                    picture, layer, x, y, color, opacity, tolerance, inside.get());
             } catch (const std::exception &) {
                 return std::nullopt;
             }
@@ -254,8 +325,86 @@ void PictureEditor::drawPendingMark()
     }
 }
 
+void PictureEditor::startSelecting(QPointF at)
+{
+    const Qt::KeyboardModifiers keys = QGuiApplication::keyboardModifiers();
+    m_combine = Combine::Replace;
+    if (keys.testFlag(Qt::ShiftModifier)) {
+        m_combine = Combine::Add;
+    } else if (keys.testFlag(Qt::AltModifier)) {
+        m_combine = Combine::Subtract;
+    }
+    m_selecting = true;
+    m_selectionDrag = {clamped(at)};
+}
+
+domain::Point PictureEditor::clamped(QPointF at) const
+{
+    const domain::Document &picture = m_history->picture();
+    return {.x = std::clamp(at.x(), 0.0, static_cast<double>(picture.width())),
+        .y = std::clamp(at.y(), 0.0, static_cast<double>(picture.height()))};
+}
+
+void PictureEditor::dragSelection(QPointF at)
+{
+    const domain::Point point = clamped(at);
+    if (m_tools.tool() == application::Tool::Lasso) {
+        if (point != m_selectionDrag.back()) {
+            m_selectionDrag.push_back(point);
+        }
+    } else {
+        m_selectionDrag.resize(1);
+        m_selectionDrag.push_back(point);
+    }
+    Q_EMIT selectionChanged();
+}
+
+void PictureEditor::endSelecting()
+{
+    m_selecting = false;
+    const std::vector<domain::Point> points = std::exchange(m_selectionDrag, {});
+    const domain::Document &picture = m_history->picture();
+    std::optional<domain::Selection> dragged;
+    if (m_tools.tool() == application::Tool::Lasso) {
+        dragged = domain::Selection::polygon(picture.width(), picture.height(), points);
+    } else if (points.size() == 2) {
+        // a caixa cai em pixels inteiros, como no 1.x
+        const domain::PixelRect box {
+            .left = static_cast<int>(std::floor(std::min(points[0].x, points[1].x))),
+            .top = static_cast<int>(std::floor(std::min(points[0].y, points[1].y))),
+            .right = static_cast<int>(std::ceil(std::max(points[0].x, points[1].x))),
+            .bottom = static_cast<int>(std::ceil(std::max(points[0].y, points[1].y)))};
+        dragged = m_tools.tool() == application::Tool::Marquee
+            ? domain::Selection::rectangle(picture.width(), picture.height(), box)
+            : domain::Selection::ellipse(picture.width(), picture.height(), box);
+    }
+    const std::shared_ptr<const domain::Selection> &current = m_picture->selection;
+    if (!dragged.has_value()) {
+        // um clique sem arrastar tira a seleção, como no 1.x
+        setSelection(m_combine == Combine::Replace ? nullptr : current);
+        return;
+    }
+    if (current == nullptr || m_combine == Combine::Replace) {
+        setSelection(m_combine == Combine::Subtract
+                ? nullptr
+                : std::make_shared<const domain::Selection>(std::move(*dragged)));
+        return;
+    }
+    if (m_combine == Combine::Add) {
+        setSelection(std::make_shared<const domain::Selection>(current->united(*dragged)));
+        return;
+    }
+    auto rest = current->without(*dragged);
+    setSelection(
+        rest.has_value() ? std::make_shared<const domain::Selection>(std::move(*rest)) : nullptr);
+}
+
 void PictureEditor::move(QPointF at, qreal pressure)
 {
+    if (m_selecting) {
+        dragSelection(at);
+        return;
+    }
     if (m_markDrag.has_value()) {
         if (!m_pendingMark.has_value()) {
             QTimer::singleShot(0, this, &PictureEditor::drawPendingMark);
@@ -273,6 +422,10 @@ void PictureEditor::move(QPointF at, qreal pressure)
 
 void PictureEditor::release()
 {
+    if (m_selecting) {
+        endSelecting();
+        return;
+    }
     if (m_markDrag.has_value()) {
         drawPendingMark();
         const bool drawn = m_markDrag.has_value() && m_markDrag->finish();
@@ -300,6 +453,11 @@ void PictureEditor::release()
 void PictureEditor::cancelStroke()
 {
     m_pendingMark.reset();
+    if (m_selecting) {
+        m_selecting = false;
+        m_selectionDrag.clear();
+        Q_EMIT selectionChanged();
+    }
     if (!m_stroke.has_value() && !m_markDrag.has_value()) {
         return;
     }

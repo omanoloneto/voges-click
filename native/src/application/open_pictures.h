@@ -2,6 +2,7 @@
 
 #include "application/picture_history.h"
 #include "application/picture_source.h"
+#include "domain/selection.h"
 
 #include <cstddef>
 #include <filesystem>
@@ -24,6 +25,8 @@ public:
     std::optional<std::filesystem::path> origin;
     // para o nome das camadas novas: "Camada 1", "Camada 2"...
     int layersAdded = 0;
+    // vazia quando nada está selecionado; dividida com o que pinta em outra thread
+    std::shared_ptr<const domain::Selection> selection;
 
     // A figura que o app abriu sozinho e ninguém mexeu: um arquivo aberto toma o lugar dela.
     [[nodiscard]] bool isUntouched() const noexcept;
