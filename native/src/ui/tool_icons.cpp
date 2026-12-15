@@ -30,6 +30,23 @@ void draw(QPainter &painter, application::Tool tool, const QColor &ink)
     painter.setPen(line);
     painter.setBrush(Qt::NoBrush);
     switch (tool) {
+    case Tool::Move: {
+        // quatro setas saindo do meio
+        painter.drawLine(QPointF(12, 3), QPointF(12, 21));
+        painter.drawLine(QPointF(3, 12), QPointF(21, 12));
+        const QPolygonF up {{9, 6}, {12, 3}, {15, 6}};
+        const QPolygonF down {{9, 18}, {12, 21}, {15, 18}};
+        const QPolygonF left {{6, 9}, {3, 12}, {6, 15}};
+        const QPolygonF right {{18, 9}, {21, 12}, {18, 15}};
+        for (const QPolygonF &arrow : {up, down, left, right}) {
+            painter.drawPolyline(arrow);
+        }
+        break;
+    }
+    case Tool::Crop:
+        painter.drawPolyline(QPolygonF {{7, 3}, {7, 17}, {21, 17}});
+        painter.drawPolyline(QPolygonF {{3, 7}, {17, 7}, {17, 21}});
+        break;
     case Tool::Marquee:
         dashed(painter, ink);
         painter.drawRect(QRectF(4, 5, 16, 14));

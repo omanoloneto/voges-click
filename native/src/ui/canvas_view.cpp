@@ -806,6 +806,30 @@ void CanvasView::wheelEvent(QWheelEvent *event)
 
 void CanvasView::keyPressEvent(QKeyEvent *event)
 {
+    const int step = event->modifiers().testFlag(Qt::ShiftModifier) ? 10 : 1;
+    switch (event->key()) {
+    case Qt::Key_Left:
+        Q_EMIT nudgeRequested(-step, 0);
+        return;
+    case Qt::Key_Right:
+        Q_EMIT nudgeRequested(step, 0);
+        return;
+    case Qt::Key_Up:
+        Q_EMIT nudgeRequested(0, -step);
+        return;
+    case Qt::Key_Down:
+        Q_EMIT nudgeRequested(0, step);
+        return;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        Q_EMIT confirmRequested();
+        return;
+    case Qt::Key_Escape:
+        Q_EMIT cancelRequested();
+        return;
+    default:
+        break;
+    }
     if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
         m_spaceHeld = true;
         if (!m_panning) {

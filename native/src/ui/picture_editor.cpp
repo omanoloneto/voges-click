@@ -38,16 +38,21 @@ PictureEditor::PictureEditor(CanvasView &canvas, application::Workers &workers,
     connect(&m_canvas, &CanvasView::penPressed, this, &PictureEditor::press);
     connect(&m_canvas, &CanvasView::penMoved, this, &PictureEditor::move);
     connect(&m_canvas, &CanvasView::penReleased, this, &PictureEditor::release);
+    connect(&m_canvas, &CanvasView::nudgeRequested, this, &PictureEditor::nudge);
+    connect(&m_canvas, &CanvasView::confirmRequested, this, &PictureEditor::confirm);
+    connect(&m_canvas, &CanvasView::cancelRequested, this, &PictureEditor::cancel);
     m_canvas.showPicture(m_history->picture());
 }
 
 void PictureEditor::show(application::OpenPicture &picture)
 {
+    applyTransform();
     cancelStroke();
     // o balde em andamento era da figura de antes
     m_fillingPicture = nullptr;
     m_picture = &picture;
     m_history = &picture.history;
+    m_cropBox.reset();
     m_canvas.showPicture(m_history->picture());
     Q_EMIT historyChanged();
     Q_EMIT selectionChanged();
@@ -134,6 +139,7 @@ void PictureEditor::setActiveLayerOpacity(double opacity)
 
 void PictureEditor::apply(const std::function<bool(application::PictureHistory &)> &command)
 {
+    dropTransform();
     cancelStroke();
     if (command(*m_history)) {
         showChange();
@@ -142,7 +148,17 @@ void PictureEditor::apply(const std::function<bool(application::PictureHistory &
 
 void PictureEditor::changeTools(const std::function<void(application::ToolSettings &)> &change)
 {
+    const application::Tool before = m_tools.tool();
     change(m_tools);
+    // trocar de ferramenta aplica a transformação, como no 1.x
+    if (m_tools.tool() != before) {
+        applyTransform();
+    }
+    // a caixa de corte só existe com a ferramenta dela
+    if (m_cropBox.has_value() && m_tools.tool() != application::Tool::Crop) {
+        m_cropBox.reset();
+        Q_EMIT selectionChanged();
+    }
     Q_EMIT toolsChanged();
 }
 
@@ -158,6 +174,7 @@ bool PictureEditor::canRedo() const noexcept
 
 void PictureEditor::undo()
 {
+    dropTransform();
     cancelStroke();
     m_history->undo();
     showChange();
@@ -165,6 +182,7 @@ void PictureEditor::undo()
 
 void PictureEditor::redo()
 {
+    dropTransform();
     cancelStroke();
     m_history->redo();
     showChange();
@@ -184,10 +202,31 @@ void PictureEditor::showChange()
 
 void PictureEditor::press(QPointF at, qreal pressure)
 {
+    if (m_floating.has_value()) {
+        if (!m_floating->fits(*m_history)) {
+            dropTransform();
+        } else {
+            // os quadradinhos são pegos a alguns pixels da tela, em qualquer zoom
+            constexpr double handleReach = 8;
+            m_floating->transform().startDrag(pointOf(at), handleReach / m_canvas.zoom());
+            return;
+        }
+    }
     cancelStroke();
     const application::Tool tool = m_tools.tool();
     if (application::selects(tool)) {
         startSelecting(at);
+        return;
+    }
+    if (tool == application::Tool::Move) {
+        m_moveStart = at;
+        m_moved = {};
+        return;
+    }
+    if (tool == application::Tool::Crop) {
+        m_cropStart = clamped(at);
+        m_cropBox.reset();
+        Q_EMIT selectionChanged();
         return;
     }
     // Alt + clique pega a cor enquanto se pinta, como no 1.x
@@ -413,8 +452,158 @@ void PictureEditor::endSelecting()
         rest.has_value() ? std::make_shared<const domain::Selection>(std::move(*rest)) : nullptr);
 }
 
+QPoint PictureEditor::moveShift(QPointF at) const
+{
+    QPointF shift = at - m_moveStart.value_or(at);
+    if (QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier)) {
+        if (std::abs(shift.x()) > std::abs(shift.y())) {
+            shift.setY(0);
+        } else {
+            shift.setX(0);
+        }
+    }
+    return {static_cast<int>(std::lround(shift.x())), static_cast<int>(std::lround(shift.y()))};
+}
+
+void PictureEditor::nudge(int dx, int dy)
+{
+    if (m_floating.has_value()) {
+        m_floating->transform().moveBy(
+            {.x = static_cast<double>(dx), .y = static_cast<double>(dy)});
+        showFloating(true);
+        return;
+    }
+    if (m_tools.tool() != application::Tool::Move) {
+        return;
+    }
+    apply([dx, dy](application::PictureHistory &history) {
+        return application::moveActiveLayerBy(history, dx, dy);
+    });
+}
+
+void PictureEditor::confirm()
+{
+    if (m_floating.has_value()) {
+        applyTransform();
+        return;
+    }
+    const std::optional<domain::PixelRect> chosen = std::exchange(m_cropBox, std::nullopt);
+    if (!chosen.has_value()) {
+        return;
+    }
+    const domain::PixelRect box = *chosen;
+    apply(
+        [box](application::PictureHistory &history) { return application::cropTo(history, box); });
+    Q_EMIT selectionChanged();
+}
+
+void PictureEditor::cancel()
+{
+    if (m_floating.has_value()) {
+        dropTransform();
+        return;
+    }
+    cancelStroke();
+    if (m_cropBox.has_value()) {
+        m_cropBox.reset();
+        Q_EMIT selectionChanged();
+        return;
+    }
+    deselect();
+}
+
+void PictureEditor::beginTransform()
+{
+    if (m_floating.has_value()) {
+        return;
+    }
+    cancelStroke();
+    m_cropBox.reset();
+    m_floating = application::FloatingPiece::lift(*m_history, m_picture->selection.get());
+    if (m_floating.has_value()) {
+        showFloating(true);
+    }
+    Q_EMIT selectionChanged();
+}
+
+void PictureEditor::showFloating(bool smooth)
+{
+    m_floatingPending = false;
+    if (m_floating.has_value()) {
+        m_canvas.updatePicture(m_floating->placed(*m_history, m_workers, smooth));
+    }
+    Q_EMIT selectionChanged();
+}
+
+void PictureEditor::applyTransform()
+{
+    const std::optional<application::FloatingPiece> lifted =
+        std::exchange(m_floating, std::nullopt);
+    if (!lifted.has_value()) {
+        return;
+    }
+    const application::FloatingPiece &floating = *lifted;
+    if (!floating.apply(*m_history, m_workers)) {
+        m_canvas.updatePicture(m_history->picture());
+        Q_EMIT selectionChanged();
+        return;
+    }
+    // a seleção vai junto com o que ela escolheu
+    if (const domain::Selection *inside = m_picture->selection.get(); inside != nullptr) {
+        auto moved = inside->transformed(floating.transform().imageMatrix());
+        m_picture->selection = moved.has_value()
+            ? std::make_shared<const domain::Selection>(std::move(*moved))
+            : nullptr;
+    }
+    showChange();
+    Q_EMIT selectionChanged();
+}
+
+void PictureEditor::dropTransform()
+{
+    if (!m_floating.has_value()) {
+        return;
+    }
+    m_floating.reset();
+    m_canvas.updatePicture(m_history->picture());
+    Q_EMIT selectionChanged();
+}
+
 void PictureEditor::move(QPointF at, qreal pressure)
 {
+    if (m_floating.has_value() && m_floating->transform().isDragging()) {
+        const Qt::KeyboardModifiers keys = QGuiApplication::keyboardModifiers();
+        m_floating->transform().drag(pointOf(at),
+            {.constrain = keys.testFlag(Qt::ShiftModifier),
+                .fromCenter = keys.testFlag(Qt::AltModifier)});
+        // só o último movimento é desenhado, sem misturar pixels, para acompanhar o mouse
+        if (!m_floatingPending) {
+            m_floatingPending = true;
+            QTimer::singleShot(0, this, [this] { showFloating(false); });
+        }
+        return;
+    }
+    if (m_cropStart.has_value()) {
+        const domain::Point start = *m_cropStart;
+        const domain::Point end = clamped(at);
+        // a caixa cai em pixels inteiros, como no 1.x
+        const domain::PixelRect box {.left = static_cast<int>(std::floor(std::min(start.x, end.x))),
+            .top = static_cast<int>(std::floor(std::min(start.y, end.y))),
+            .right = static_cast<int>(std::ceil(std::max(start.x, end.x))),
+            .bottom = static_cast<int>(std::ceil(std::max(start.y, end.y)))};
+        m_cropBox = box.isEmpty() ? std::nullopt : std::optional {box};
+        Q_EMIT selectionChanged();
+        return;
+    }
+    if (m_moveStart.has_value()) {
+        const QPoint shift = moveShift(at);
+        if (shift != m_moved) {
+            m_moved = shift;
+            m_canvas.updatePicture(
+                application::withActiveLayerMoved(*m_history, shift.x(), shift.y()));
+        }
+        return;
+    }
     if (m_selecting) {
         dragSelection(at);
         return;
@@ -436,6 +625,21 @@ void PictureEditor::move(QPointF at, qreal pressure)
 
 void PictureEditor::release()
 {
+    m_cropStart.reset();
+    if (m_floating.has_value() && m_floating->transform().isDragging()) {
+        m_floating->transform().endDrag();
+        showFloating(true);
+        return;
+    }
+    if (m_moveStart.has_value()) {
+        m_moveStart.reset();
+        const QPoint shift = std::exchange(m_moved, {});
+        if (!application::moveActiveLayerBy(*m_history, shift.x(), shift.y())) {
+            return;
+        }
+        showChange();
+        return;
+    }
     if (m_selecting) {
         endSelecting();
         return;
@@ -467,6 +671,11 @@ void PictureEditor::release()
 void PictureEditor::cancelStroke()
 {
     m_pendingMark.reset();
+    if (m_moveStart.has_value()) {
+        m_moveStart.reset();
+        m_moved = {};
+        m_canvas.updatePicture(m_history->picture());
+    }
     if (m_selecting) {
         m_selecting = false;
         m_selectionDrag.clear();

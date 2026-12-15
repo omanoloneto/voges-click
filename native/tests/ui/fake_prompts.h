@@ -17,6 +17,7 @@ public:
     std::optional<QSize> sizeAnswer;
     std::optional<click::domain::Rgba> colorAnswer;
     std::optional<click::ui::TextRequest> textAnswer;
+    std::optional<click::ui::ResizeRequest> resizeAnswer;
     std::optional<QSize> askedSize;
 
     [[nodiscard]] click::ui::UnsavedChoice askToSave(
@@ -49,6 +50,12 @@ public:
     {
         askedSize = initial;
         return sizeAnswer;
+    }
+
+    [[nodiscard]] std::optional<click::ui::ResizeRequest> askResize(
+        QWidget * /*parent*/, QSize /*current*/) override
+    {
+        return resizeAnswer;
     }
 
     [[nodiscard]] std::optional<click::ui::TextRequest> askText(QWidget * /*parent*/) override

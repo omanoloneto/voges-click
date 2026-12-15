@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/floating_piece.h"
 #include "application/mark_drag.h"
 #include "application/open_pictures.h"
 #include "application/paint_stroke.h"
@@ -9,6 +10,7 @@
 
 #include <QFutureWatcher>
 #include <QObject>
+#include <QPoint>
 #include <QPointF>
 
 #include <cstdint>
@@ -56,6 +58,26 @@ public:
     void deleteSelection();
     // Alt+Delete e Ctrl+Delete: a seleção, ou a camada inteira, coberta por uma das duas cores.
     void fillSelection(bool background);
+    // As setas com a ferramenta de mover: a camada ativa anda em pixels inteiros.
+    void nudge(int dx, int dy);
+
+    // A caixa arrastada com a ferramenta de corte; vazia sem ela.
+    [[nodiscard]] const std::optional<domain::PixelRect> &cropBox() const noexcept
+    {
+        return m_cropBox;
+    }
+    // Ctrl+T: levanta a seleção, ou a camada inteira, numa caixa que se move, estica e gira.
+    void beginTransform();
+    // A caixa da transformação livre; vazia sem ela.
+    [[nodiscard]] const domain::FreeTransform *transform() const noexcept
+    {
+        return m_floating.has_value() ? &m_floating->transform() : nullptr;
+    }
+
+    // Enter: aplica a transformação livre ou corta a figura na caixa.
+    void confirm();
+    // Esc: desiste da transformação ou do corte; sem nenhum dos dois, tira a seleção.
+    void cancel();
 
     // Id que não é de nenhuma camada é ignorado.
     void setActiveLayer(int id);
@@ -84,7 +106,7 @@ Q_SIGNALS:
     void toolsChanged();
     // um clique com a ferramenta de texto, em pixels da figura
     void textRequested(QPointF picturePoint);
-    // a seleção ou a arrastada que vai virar seleção mudou
+    // a seleção, a arrastada que vai virar seleção ou a caixa de corte mudou
     void selectionChanged();
 
 private:
@@ -98,7 +120,14 @@ private:
     [[nodiscard]] application::Mark markTo(QPointF end) const;
     // Os movimentos chegam mais rápido que um degradê grande se pinta: vale só o último.
     void drawPendingMark();
+    // Guarda a peça onde está, como um passo do desfazer.
+    void applyTransform();
+    // A peça volta para onde estava, sem passo.
+    void dropTransform();
+    void showFloating(bool smooth);
     void startSelecting(QPointF at);
+    // O quanto a camada andou desde o começo da arrastada; com Shift, só no eixo maior.
+    [[nodiscard]] QPoint moveShift(QPointF at) const;
     // O ponto dentro da figura.
     [[nodiscard]] domain::Point clamped(QPointF at) const;
     void dragSelection(QPointF at);
@@ -122,6 +151,12 @@ private:
     enum class Combine : std::uint8_t { Replace, Add, Subtract };
     Combine m_combine = Combine::Replace;
     bool m_selecting = false;
+    std::optional<QPointF> m_moveStart;
+    std::optional<domain::Point> m_cropStart;
+    std::optional<domain::PixelRect> m_cropBox;
+    std::optional<application::FloatingPiece> m_floating;
+    bool m_floatingPending = false;
+    QPoint m_moved;
     // a seleção que o traço em andamento respeita, viva até ele acabar
     std::shared_ptr<const domain::Selection> m_paintInside;
     application::ToolSettings m_tools;

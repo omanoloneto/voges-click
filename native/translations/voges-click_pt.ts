@@ -16,6 +16,22 @@
         <translation>Salvar imagem</translation>
     </message>
     <message>
+        <source>Resize picture</source>
+        <translation>Redimensionar imagem</translation>
+    </message>
+    <message>
+        <source>Keep proportions</source>
+        <translation>Manter as proporções</translation>
+    </message>
+    <message>
+        <source>Stretch the drawing</source>
+        <translation>Esticar o desenho</translation>
+    </message>
+    <message>
+        <source>Off: only the canvas grows or shrinks, and the drawing stays the same size.</source>
+        <translation>Desligado: só a tela cresce ou diminui, e o desenho fica do mesmo tamanho.</translation>
+    </message>
+    <message>
         <source>Text</source>
         <translation>Texto</translation>
     </message>
@@ -321,6 +337,10 @@
         <translation>Laço</translation>
     </message>
     <message>
+        <source>Move</source>
+        <translation>Mover</translation>
+    </message>
+    <message>
         <source>Hand</source>
         <translation>Mão</translation>
     </message>
@@ -369,6 +389,10 @@
         <translation>Recor&amp;tar</translation>
     </message>
     <message>
+        <source>Free trans&amp;form</source>
+        <translation>Trans&amp;formação livre</translation>
+    </message>
+    <message>
         <source>&amp;Copy</source>
         <translation>&amp;Copiar</translation>
     </message>
@@ -383,6 +407,30 @@
     <message>
         <source>&amp;Crop to selection</source>
         <translation>&amp;Cortar na seleção</translation>
+    </message>
+    <message>
+        <source>&amp;Resize…</source>
+        <translation>&amp;Redimensionar…</translation>
+    </message>
+    <message>
+        <source>Rotate &amp;left</source>
+        <translation>Girar para a &amp;esquerda</translation>
+    </message>
+    <message>
+        <source>Rotate r&amp;ight</source>
+        <translation>Girar para a &amp;direita</translation>
+    </message>
+    <message>
+        <source>Flip &amp;horizontally</source>
+        <translation>Espelhar na &amp;horizontal</translation>
+    </message>
+    <message>
+        <source>Flip &amp;vertically</source>
+        <translation>Espelhar na &amp;vertical</translation>
+    </message>
+    <message>
+        <source>Crop</source>
+        <translation>Cortar</translation>
     </message>
     <message>
         <source>S&amp;wap colors</source>

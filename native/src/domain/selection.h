@@ -32,6 +32,8 @@ public:
     // Vazia quando other cobre tudo.
     [[nodiscard]] std::optional<Selection> without(const Selection &other) const;
     [[nodiscard]] std::optional<Selection> inverted() const;
+    // A seleção levada por matrix junto com o que foi transformado; vazia se sair da figura.
+    [[nodiscard]] std::optional<Selection> transformed(const Affine &matrix) const;
 
     [[nodiscard]] const PixelRect &bounds() const noexcept { return m_bounds; }
     [[nodiscard]] int pictureWidth() const noexcept { return m_pictureWidth; }

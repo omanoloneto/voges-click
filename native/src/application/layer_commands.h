@@ -32,5 +32,9 @@ bool toggleActiveLayerVisible(PictureHistory &history);
 // Os tiques seguidos de um controle deslizante na mesma camada contam como um passo só.
 bool setActiveLayerOpacity(PictureHistory &history, double opacity);
 bool setActiveLayerBlend(PictureHistory &history, domain::BlendMode blend);
+// A camada ativa dx pixels para a direita e dy para baixo, com tudo o que ela tem.
+bool moveActiveLayerBy(PictureHistory &history, int dx, int dy);
+// A camada ativa como fica depois de andar dx e dy, para mostrar durante a arrastada.
+[[nodiscard]] domain::Document withActiveLayerMoved(const PictureHistory &history, int dx, int dy);
 
 } // namespace click::application

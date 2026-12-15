@@ -152,6 +152,18 @@ private Q_SLOTS:
         QVERIFY(!history.canUndo());
     }
 
+    void theLayerMovesByWholePixels()
+    {
+        PictureHistory history(threeLayers());
+        QVERIFY(!moveActiveLayerBy(history, 0, 0));
+        QCOMPARE(withActiveLayerMoved(history, 3, -2).layers().back().offsetX, 3);
+        QVERIFY(!history.canUndo());
+        QVERIFY(moveActiveLayerBy(history, 3, -2));
+        QCOMPARE(history.activeLayer().offsetX, 3);
+        QCOMPARE(history.activeLayer().offsetY, -2);
+        QVERIFY(history.canUndo());
+    }
+
     void theBlendModeIsAStep()
     {
         PictureHistory history(threeLayers());
