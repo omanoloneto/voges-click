@@ -305,6 +305,46 @@
         <translation>Te&amp;xto</translation>
     </message>
     <message>
+        <source>Rectangular selection</source>
+        <translation>Seleção retangular</translation>
+    </message>
+    <message>
+        <source>Elliptical selection</source>
+        <translation>Seleção elíptica</translation>
+    </message>
+    <message>
+        <source>Lasso</source>
+        <translation>Laço</translation>
+    </message>
+    <message>
+        <source>&amp;Select</source>
+        <translation>&amp;Seleção</translation>
+    </message>
+    <message>
+        <source>&amp;All</source>
+        <translation>Selecionar &amp;tudo</translation>
+    </message>
+    <message>
+        <source>&amp;Deselect</source>
+        <translation>&amp;Desfazer seleção</translation>
+    </message>
+    <message>
+        <source>&amp;Invert</source>
+        <translation>&amp;Inverter seleção</translation>
+    </message>
+    <message>
+        <source>&amp;Erase selection</source>
+        <translation>&amp;Apagar seleção</translation>
+    </message>
+    <message>
+        <source>Fill with the &amp;foreground color</source>
+        <translation>Preencher com a cor de &amp;primeiro plano</translation>
+    </message>
+    <message>
+        <source>Fill with the &amp;background color</source>
+        <translation>Preencher com a cor de &amp;fundo</translation>
+    </message>
+    <message>
         <source>S&amp;wap colors</source>
         <translation>&amp;Trocar as cores</translation>
     </message>

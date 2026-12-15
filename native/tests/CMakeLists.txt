@@ -85,6 +85,10 @@ click_add_test(tst_tool_settings
     SOURCES application/tst_tool_settings.cpp
     LIBRARIES click_application)
 
+click_add_test(tst_selection
+    SOURCES domain/tst_selection.cpp
+    LIBRARIES click_domain)
+
 click_add_test(tst_marks
     SOURCES domain/tst_marks.cpp
     LIBRARIES click_domain)
@@ -95,6 +99,10 @@ click_add_test(tst_mark_drag
 
 click_add_test(tst_text_layer
     SOURCES application/tst_text_layer.cpp application/fake_text_renderer.h
+    LIBRARIES click_application)
+
+click_add_test(tst_selection_commands
+    SOURCES application/tst_selection_commands.cpp
     LIBRARIES click_application)
 
 click_add_test(tst_paint_stroke

@@ -5,6 +5,7 @@
 #include "domain/document.h"
 #include "domain/marks.h"
 #include "domain/pixel_rect.h"
+#include "domain/selection.h"
 
 #include <optional>
 #include <variant>
@@ -19,8 +20,10 @@ using Mark = std::variant<domain::ShapeMark, domain::GradientMark>;
 // a figura toda.
 class MarkDrag {
 public:
-    // history e workers precisam viver mais que a arrastada.
-    MarkDrag(PictureHistory &history, Workers &workers, const Mark &mark);
+    // history, workers e inside precisam viver mais que a arrastada. Com inside, a tinta só fica
+    // dentro da seleção.
+    MarkDrag(PictureHistory &history, Workers &workers, const Mark &mark,
+        const domain::Selection *inside = nullptr);
 
     // Falso quando a camada ativa está escondida: nada é pintado.
     [[nodiscard]] bool paints() const noexcept { return m_paints; }
@@ -36,6 +39,7 @@ public:
 private:
     PictureHistory &m_history;
     Workers &m_workers;
+    const domain::Selection *m_inside;
     domain::Document m_preview;
     domain::Layer m_before;
     domain::Layer m_live;

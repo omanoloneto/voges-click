@@ -23,7 +23,17 @@ enum class Tool : std::uint8_t {
     Rectangle,
     Ellipse,
     Text,
+    // seleção em retângulo, em elipse e à mão livre
+    Marquee,
+    EllipseMarquee,
+    Lasso,
 };
+
+// As ferramentas que escolhem uma parte da figura em vez de pintar.
+[[nodiscard]] constexpr bool selects(Tool tool) noexcept
+{
+    return tool == Tool::Marquee || tool == Tool::EllipseMarquee || tool == Tool::Lasso;
+}
 
 // A ferramenta que a letra key escolhe quando current é a escolhida: as que dividem a letra se
 // revezam, como no 1.x. Vazia para letra de nenhuma ferramenta.

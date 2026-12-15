@@ -21,6 +21,8 @@ add_library(click_application STATIC
     picture_source.h
     save_format.cpp
     save_format.h
+    selection_commands.cpp
+    selection_commands.h
     text_layer.cpp
     text_layer.h
     tile_painting.cpp

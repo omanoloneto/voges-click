@@ -777,6 +777,77 @@ private Q_SLOTS:
         QVERIFY(std::abs(window.editor().history().activeLayer().offsetX - 960) <= 1);
     }
 
+    void draggingTheMarqueeSelectsAndAClickDeselects()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        window.findChild<QAction *>(u"toolKey_M"_s)->trigger();
+        QCOMPARE(window.editor().tools().tool(), Tool::Marquee);
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mousePress(&canvas, Qt::LeftButton, {}, middle);
+        QTest::mouseMove(&canvas, middle + QPoint(40, 30));
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(40, 30));
+
+        const click::domain::Selection *selection = window.editor().selection();
+        QVERIFY(selection != nullptr);
+        // o meio da vista cai a meio pixel de (960, 540) conforme o tamanho do canvas em cada
+        // sistema
+        // a caixa cresce até pixels inteiros: um começo no meio de um pixel ganha uma coluna
+        QVERIFY(selection->bounds().width() == 40 || selection->bounds().width() == 41);
+        QVERIFY(selection->bounds().height() == 30 || selection->bounds().height() == 31);
+        QVERIFY(std::abs(selection->bounds().left - 960) <= 1);
+        QVERIFY(std::abs(selection->bounds().top - 540) <= 1);
+        QVERIFY(action(window, u"deleteSelectionAction"_s)->isEnabled());
+
+        QTest::mouseClick(&canvas, Qt::LeftButton, {}, middle);
+        QCOMPARE(window.editor().selection(), nullptr);
+    }
+
+    void selectAllInvertAndDeselect()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"selectAllAction"_s)->trigger();
+        QVERIFY(window.editor().selection() != nullptr);
+        action(window, u"invertSelectionAction"_s)->trigger();
+        QCOMPARE(window.editor().selection(), nullptr);
+        action(window, u"invertSelectionAction"_s)->trigger();
+        QVERIFY(window.editor().selection() != nullptr);
+        action(window, u"deselectAction"_s)->trigger();
+        QCOMPARE(window.editor().selection(), nullptr);
+    }
+
+    void deleteAndFillWorkOnTheSelection()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"selectAllAction"_s)->trigger();
+        action(window, u"deleteSelectionAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(5, 5), Rgba {});
+        action(window, u"fillForegroundAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(5, 5), black);
+        action(window, u"deselectAction"_s)->trigger();
+        action(window, u"fillBackgroundAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(1919, 0), white);
+    }
+
+    void eachPictureKeepsItsSelection()
+    {
+        World world;
+        world.prompts.sizeAnswer = QSize(10, 10);
+        const MainWindow window(world.services());
+        action(window, u"selectAllAction"_s)->trigger();
+        action(window, u"newAction"_s)->trigger();
+        QCOMPARE(window.editor().selection(), nullptr);
+        action(window, u"previousPictureAction"_s)->trigger();
+        QVERIFY(window.editor().selection() != nullptr);
+    }
+
 private:
     static QMenu *menu(const MainWindow &window, const QString &name)
     {
