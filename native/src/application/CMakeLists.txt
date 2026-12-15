@@ -8,6 +8,8 @@ add_library(click_application STATIC
     language_store.h
     layer_commands.cpp
     layer_commands.h
+    mark_drag.cpp
+    mark_drag.h
     open_pictures.cpp
     open_pictures.h
     paint_stroke.cpp
@@ -19,6 +21,8 @@ add_library(click_application STATIC
     picture_source.h
     save_format.cpp
     save_format.h
+    tile_painting.cpp
+    tile_painting.h
     tool_settings.cpp
     tool_settings.h
     workers.h

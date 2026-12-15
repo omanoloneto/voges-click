@@ -269,6 +269,22 @@
         <translation>Balde d&amp;e tinta</translation>
     </message>
     <message>
+        <source>&amp;Gradient</source>
+        <translation>Deg&amp;radê</translation>
+    </message>
+    <message>
+        <source>L&amp;ine</source>
+        <translation>Lin&amp;ha</translation>
+    </message>
+    <message>
+        <source>&amp;Rectangle</source>
+        <translation>Retâ&amp;ngulo</translation>
+    </message>
+    <message>
+        <source>Elli&amp;pse</source>
+        <translation>Elip&amp;se</translation>
+    </message>
+    <message>
         <source>S&amp;wap colors</source>
         <translation>&amp;Trocar as cores</translation>
     </message>
@@ -406,6 +422,10 @@
     <message>
         <source>Tolerance</source>
         <translation>Tolerância</translation>
+    </message>
+    <message>
+        <source>Filled</source>
+        <translation>Preenchida</translation>
     </message>
 </context>
 </TS>

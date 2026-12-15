@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/mark_drag.h"
 #include "application/paint_stroke.h"
 #include "application/picture_history.h"
 #include "application/tool_settings.h"
@@ -66,6 +67,10 @@ private:
     // Fora da thread da interface; o que mudar na figura enquanto isso cancela o balde.
     void fill(QPointF at);
     void showFilled();
+    // A forma ou o degradê do começo da arrastada até end, com Shift preso nos ângulos.
+    [[nodiscard]] application::Mark markTo(QPointF end) const;
+    // Os movimentos chegam mais rápido que um degradê grande se pinta: vale só o último.
+    void drawPendingMark();
     void move(QPointF at, qreal pressure);
     void release();
     void cancelStroke();
@@ -75,6 +80,9 @@ private:
     application::Workers &m_workers;
     application::PictureHistory *m_history;
     std::optional<application::PaintStroke> m_stroke;
+    std::optional<application::MarkDrag> m_markDrag;
+    domain::Point m_markStart;
+    std::optional<QPointF> m_pendingMark;
     application::ToolSettings m_tools;
     QFutureWatcher<std::optional<domain::Layer>> *m_filling = nullptr;
     const application::PictureHistory *m_fillingPicture = nullptr;
