@@ -46,3 +46,38 @@ A dab fits in a frame of 16.7 ms on the four machines, with the compositor on on
 The benchmark runs on the three systems in every run of the `Native` workflow, after the tests, and its lines are in the log of the build job. A run with a picture of 1024 px is one of the tests, so the same path goes through the sanitizers.
 
 The check the [engineering rules](engineering-rules.md#performance) ask for, failing a pull request that makes a step more than 10 % slower than `main`, is **not automated yet**. The shared runners vary about that much between two runs of the same code (the whole picture took 533 and 576 ms on Linux, 322 and 289 ms on macOS), so a gate on these numbers would fail at random. Until there is a steadier way to measure, the numbers are compared by hand in the pull request that changes the engine.
+
+## The window (M3)
+
+`native/benchmarks/canvas_bench.cpp` (`bench_canvas`) opens the real window with the same picture and drives it the way the benchmark of 1.x does: one pointer move per frame, then the button let go. It prints, for each step, the time between frames (average, 90th percentile, worst) and the `phys_footprint` of the process, which on a Mac counts the memory of the graphics card too. `bench_canvas check` compares what the screen shows at 100% with what the compositor of the domain makes: they agree within one step per channel.
+
+```sh
+cmake --preset release && cmake --build --preset release
+./build/release/benchmarks/bench_canvas fit actual view    # with the window in front
+```
+
+On 2026-12-09, MacBook Pro M1 Pro, 1280 × 860 at 1x on a 60 Hz display, Metal. **The Mac was in use while it ran** (an Android emulator and other apps, load average around 16), so these are not the numbers that decide M3; they show where the work stands. Time from one frame to the next in ms; 16.7 is the pace of the display.
+
+| Step | 1.x "Now", whole picture | 2.0, whole picture | 1.x "Now", 100% | 2.0, 100% |
+| --- | --- | --- | --- | --- |
+| Brush, 40 px soft, small layer | 16.5 | 16.6 | 16.5 | 16.7 |
+| Brush, 400 px soft, 4096 px layer | 16.5 | 23.8 to 28.2 | 16.5 | 18.4 |
+| Pencil, 12 px, background | 16.5 | 16.7 | 16.5 | 16.7 |
+| Eraser, 80 px hard, background | 16.5 | 16.7 | 16.5 | 16.7 |
+| Undo, four times | 14.9 | 21.7 to 40.5 | 15.1 | 16.1 |
+| Redo, four times | 15.0 | 26.5 to 34.1 | 14.8 | 16.2 |
+| Layer opacity slider | 16.4 | 16.7 | 16.4 | 16.7 |
+| Letting go of a stroke | 37 to 54 ms | 50 ms | 37 to 53 ms | 50 ms |
+| Zoom from the whole picture to 100% | 17.8 | 16.4 | | |
+| Pan at 100% | 16.5 | 16.7 | | |
+| Zoom 100% to 800% | 15.5 | 16.3 | | |
+| Zoom 800% back to the whole picture | 16.3 | 16.8 to 25.0 | | |
+| Footprint with the picture open | 1195 MB | 1577 to 2450 MB | | |
+
+How the canvas got here:
+
+- **Compositing on the CPU was the wall.** The first canvas composited the layers on the CPU and sent the composited tiles to the graphics card: the opacity slider took 504 ms a frame, undo 259 ms, the 400 px brush 33 ms.
+- **The graphics card composites now.** Every tile of every layer is a texture, sent once and again only when that tile changes. The slider went to 16.7 ms.
+- **The work of a stroke and of an undo runs on all cores.** The 400 px brush paints each tile of the layer it touches on a core of its own, and the tiles to send are converted on all cores.
+
+What is still above 1.x: the 400 px soft brush and undo and redo with the whole picture on the screen, and the memory, which keeps every tile both in memory and on the graphics card.

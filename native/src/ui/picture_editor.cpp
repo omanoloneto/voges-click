@@ -1,6 +1,5 @@
 #include "ui/picture_editor.h"
 
-#include "domain/document_difference.h"
 #include "ui/canvas_view.h"
 
 #include <algorithm>
@@ -25,9 +24,11 @@ double nextSize(double size, int direction)
 
 } // namespace
 
-PictureEditor::PictureEditor(CanvasView &canvas, domain::Document picture, QObject *parent)
+PictureEditor::PictureEditor(
+    CanvasView &canvas, application::Workers &workers, domain::Document picture, QObject *parent)
     : QObject(parent)
     , m_canvas(canvas)
+    , m_workers(workers)
     , m_history(std::make_unique<application::PictureHistory>(std::move(picture)))
     , m_pen {.kind = domain::PenKind::Brush,
           .color = {.r = 0, .g = 0, .b = 0, .a = 255},
@@ -46,6 +47,21 @@ void PictureEditor::open(domain::Document picture)
     m_history->replace(std::move(picture));
     m_canvas.showPicture(m_history->picture());
     Q_EMIT historyChanged();
+}
+
+void PictureEditor::setActiveLayer(int id)
+{
+    cancelStroke();
+    m_history->setActiveLayer(id);
+}
+
+void PictureEditor::setActiveLayerOpacity(double opacity)
+{
+    cancelStroke();
+    domain::Layer layer = m_history->activeLayer();
+    layer.opacity = std::clamp(opacity, 0.0, 1.0);
+    m_history->commit(m_history->picture().replacing(layer), "opacity");
+    showChange();
 }
 
 void PictureEditor::setTool(domain::PenKind kind)
@@ -90,22 +106,20 @@ bool PictureEditor::canRedo() const noexcept
 void PictureEditor::undo()
 {
     cancelStroke();
-    const domain::Document before = m_history->picture();
     m_history->undo();
-    showChange(before);
+    showChange();
 }
 
 void PictureEditor::redo()
 {
     cancelStroke();
-    const domain::Document before = m_history->picture();
     m_history->redo();
-    showChange(before);
+    showChange();
 }
 
-void PictureEditor::showChange(const domain::Document &before)
+void PictureEditor::showChange()
 {
-    m_canvas.updatePicture(m_history->picture(), domain::changedArea(before, m_history->picture()));
+    m_canvas.updatePicture(m_history->picture());
     Q_EMIT historyChanged();
 }
 
@@ -113,9 +127,9 @@ void PictureEditor::press(QPointF at, qreal pressure)
 {
     static_cast<void>(pressure);
     cancelStroke();
-    m_stroke.emplace(*m_history, m_pen, pointOf(at));
+    m_stroke.emplace(*m_history, m_workers, m_pen, pointOf(at));
     if (m_stroke->paints()) {
-        m_canvas.updatePicture(m_stroke->preview(), m_stroke->started());
+        m_canvas.updatePicture(m_stroke->preview());
     }
 }
 
@@ -125,8 +139,8 @@ void PictureEditor::move(QPointF at, qreal pressure)
     if (!m_stroke.has_value()) {
         return;
     }
-    if (const auto changed = m_stroke->moveTo(pointOf(at)); changed.has_value()) {
-        m_canvas.updatePicture(m_stroke->preview(), changed);
+    if (m_stroke->moveTo(pointOf(at)).has_value()) {
+        m_canvas.updatePicture(m_stroke->preview());
     }
 }
 
@@ -139,8 +153,8 @@ void PictureEditor::release()
     m_stroke->finish();
     m_stroke.reset();
     if (painted) {
-        // a figura do histórico é a do traço: os mesmos tiles, nada a refazer na tela
-        m_canvas.updatePicture(m_history->picture(), std::nullopt);
+        // a figura do histórico é a do traço: os mesmos tiles, nada a enviar de novo
+        m_canvas.updatePicture(m_history->picture());
         Q_EMIT historyChanged();
     }
 }
@@ -151,9 +165,8 @@ void PictureEditor::cancelStroke()
     if (!m_stroke.has_value()) {
         return;
     }
-    const domain::Document shown = m_stroke->preview();
     m_stroke.reset();
-    m_canvas.updatePicture(m_history->picture(), domain::changedArea(shown, m_history->picture()));
+    m_canvas.updatePicture(m_history->picture());
 }
 
 } // namespace click::ui

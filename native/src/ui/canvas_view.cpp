@@ -1,6 +1,5 @@
 #include "ui/canvas_view.h"
 
-#include "domain/compositor.h"
 #include "domain/numeric.h"
 #include "domain/picture_limits.h"
 
@@ -12,12 +11,16 @@
 #include <QNativeGestureEvent>
 #include <QTabletEvent>
 #include <QWheelEvent>
+#include <QtConcurrent/QtConcurrentMap>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <rhi/qrhi.h>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 using namespace Qt::StringLiterals;
@@ -26,39 +29,41 @@ namespace click::ui {
 
 namespace {
 
-using domain::PixelRect;
-using domain::tileSize;
+using domain::BlendMode;
 using domain::toSize;
 
-constexpr int verticesPerTile = 6;
-constexpr int floatsPerVertex = 4;
-// std140: a matriz (64 bytes) e o tamanho do xadrez, arredondados a 16
+// por vértice de tile: posição (2), textura (2), opacidade e modo da camada (2)
+constexpr int floatsPerVertex = 6;
+constexpr int verticesPerQuad = 6;
+// std140: a matriz (64 bytes), o tamanho do alvo, o lado do xadrez, arredondados a 16
 constexpr quint32 uniformBytes = 80;
 constexpr float checkerSide = 8;
 // o Ctrl + roda do 1.x: cada passo da roda é um pouco de zoom
 constexpr double wheelZoomBase = 1.002;
+
 // o cinza em volta da figura
 QColor around()
 {
     return QColor::fromRgbF(0.16F, 0.16F, 0.17F);
 }
 
-QShader shaderFrom(const QString &path)
+QShader shaderFrom(const QString &name)
 {
-    QFile file(path);
+    QFile file(u":/canvas/"_s + name + u".qsb"_s);
     if (!file.open(QIODevice::ReadOnly)) {
         return {};
     }
     return QShader::fromSerialized(file.readAll());
 }
 
-// Os pixels de alfa reto de area, pré-multiplicados para o filtro de textura.
-QImage premultiplied(const domain::RgbaImage &pixels)
+// Os pixels de alfa reto de um tile, pré-multiplicados para o filtro de textura
+// e para a mistura do hardware.
+QImage premultiplied(const domain::Tile &tile)
 {
-    QImage image(pixels.width(), pixels.height(), QImage::Format_RGBA8888_Premultiplied);
-    const auto bytes = pixels.bytes();
-    const std::size_t rowBytes = toSize(pixels.width()) * domain::bytesPerPixel;
-    for (int y = 0; y < pixels.height(); ++y) {
+    QImage image(tile.width(), tile.height(), QImage::Format_RGBA8888_Premultiplied);
+    const auto bytes = tile.bytes();
+    const std::size_t rowBytes = toSize(tile.width()) * domain::bytesPerPixel;
+    for (int y = 0; y < tile.height(); ++y) {
         const std::span line(image.scanLine(y), rowBytes);
         const auto source = bytes.subspan(toSize(y) * rowBytes, rowBytes);
         for (std::size_t at = 0; at < rowBytes; at += domain::bytesPerPixel) {
@@ -72,27 +77,112 @@ QImage premultiplied(const domain::RgbaImage &pixels)
     return image;
 }
 
+void addQuad(std::vector<float> &vertices, const domain::Rect &area, float opacity, float mode)
+{
+    const auto l = static_cast<float>(area.left);
+    const auto t = static_cast<float>(area.top);
+    const auto r = static_cast<float>(area.right);
+    const auto b = static_cast<float>(area.bottom);
+    vertices.insert(vertices.end(),
+        {l, t, 0, 0, opacity, mode, r, t, 1, 0, opacity, mode, l, b, 0, 1, opacity, mode, //
+            l, b, 0, 1, opacity, mode, r, t, 1, 0, opacity, mode, r, b, 1, 1, opacity, mode});
+}
+
 } // namespace
 
 // Tudo o que mora na GPU. Só este arquivo conhece a QRhi.
 struct CanvasView::Gpu {
+    // Um tile de uma camada, na GPU. source é o tile da figura que ele mostra:
+    // enquanto for o mesmo objeto, a textura não precisa ser enviada de novo.
     struct Tile {
-        PixelRect area;
+        const domain::Tile *source = nullptr;
         std::unique_ptr<QRhiTexture> texture;
         std::unique_ptr<QRhiShaderResourceBindings> smooth;
         std::unique_ptr<QRhiShaderResourceBindings> sharp;
+        // com o que já foi composto embaixo, lido de um dos dois alvos
+        std::array<std::unique_ptr<QRhiShaderResourceBindings>, 4> over;
+    };
+    // por camada, os tiles pelo lugar do canto deles na imagem da camada
+    using LayerTiles = std::map<std::pair<int, int>, Tile>;
+
+    // Um dos dois alvos em que as camadas são compostas, do tamanho da tela:
+    // fresh começa limpo, kept continua o que já estava nele.
+    struct Target {
+        std::unique_ptr<QRhiTexture> texture;
+        std::unique_ptr<QRhiTextureRenderTarget> fresh;
+        std::unique_ptr<QRhiTextureRenderTarget> kept;
+        std::unique_ptr<QRhiShaderResourceBindings> reading;
     };
 
     QRhi *rhi = nullptr;
-    std::unique_ptr<QRhiBuffer> vertices;
     std::unique_ptr<QRhiBuffer> uniforms;
+    std::unique_ptr<QRhiBuffer> quads;
+    std::unique_ptr<QRhiBuffer> screen;
+    std::unique_ptr<QRhiBuffer> picture;
     std::unique_ptr<QRhiSampler> smoothSampler;
     std::unique_ptr<QRhiSampler> sharpSampler;
-    std::unique_ptr<QRhiShaderResourceBindings> layout;
-    std::unique_ptr<QRhiGraphicsPipeline> pipeline;
-    std::vector<Tile> tiles;
+    std::unique_ptr<QRhiSampler> exactSampler;
+    std::unique_ptr<QRhiRenderPassDescriptor> targetPass;
+    std::unique_ptr<QRhiRenderPassDescriptor> keptPass;
+    std::array<Target, 2> targets;
+    QSize targetSize;
+    std::unique_ptr<QRhiShaderResourceBindings> tileLayout;
+    std::unique_ptr<QRhiShaderResourceBindings> overLayout;
+    std::unique_ptr<QRhiShaderResourceBindings> readLayout;
+    std::unique_ptr<QRhiGraphicsPipeline> normalPipeline;
+    std::unique_ptr<QRhiGraphicsPipeline> overPipeline;
+    std::unique_ptr<QRhiGraphicsPipeline> copyPipeline;
+    std::unique_ptr<QRhiGraphicsPipeline> picturePipeline;
+    std::unordered_map<int, LayerTiles> layers;
 
-    void createPipeline(QRhiRenderPassDescriptor *pass)
+    [[nodiscard]] QRhiShaderResourceBinding viewBinding() const
+    {
+        return QRhiShaderResourceBinding::uniformBuffer(0,
+            QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
+            uniforms.get());
+    }
+
+    [[nodiscard]] QRhiShaderResourceBindings *bindings(
+        std::initializer_list<QRhiShaderResourceBinding> list) const
+    {
+        QRhiShaderResourceBindings *made = rhi->newShaderResourceBindings();
+        made->setBindings(list);
+        made->create();
+        return made;
+    }
+
+    [[nodiscard]] static QRhiShaderResourceBinding textureAt(
+        int binding, QRhiTexture *texture, QRhiSampler *sampler)
+    {
+        return QRhiShaderResourceBinding::sampledTexture(
+            binding, QRhiShaderResourceBinding::FragmentStage, texture, sampler);
+    }
+
+    QRhiGraphicsPipeline *pipeline(const QString &vertex, const QString &fragment,
+        const QRhiVertexInputLayout &input, QRhiShaderResourceBindings *layout,
+        QRhiRenderPassDescriptor *pass, bool blends) const
+    {
+        QRhiGraphicsPipeline *made = rhi->newGraphicsPipeline();
+        made->setShaderStages({{QRhiShaderStage::Vertex, shaderFrom(vertex)},
+            {QRhiShaderStage::Fragment, shaderFrom(fragment)}});
+        made->setVertexInputLayout(input);
+        made->setShaderResourceBindings(layout);
+        made->setRenderPassDescriptor(pass);
+        if (blends) {
+            // cores pré-multiplicadas: o modo normal é a mistura comum do hardware
+            QRhiGraphicsPipeline::TargetBlend blend;
+            blend.enable = true;
+            blend.srcColor = QRhiGraphicsPipeline::One;
+            blend.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+            blend.srcAlpha = QRhiGraphicsPipeline::One;
+            blend.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+            made->setTargetBlends({blend});
+        }
+        made->create();
+        return made;
+    }
+
+    void create(QRhiRenderPassDescriptor *screenPass, QRhiResourceUpdateBatch *updates)
     {
         uniforms.reset(
             rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, uniformBytes));
@@ -104,94 +194,278 @@ struct CanvasView::Gpu {
         sharpSampler.reset(rhi->newSampler(QRhiSampler::Nearest, QRhiSampler::Nearest,
             QRhiSampler::None, QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
         sharpSampler->create();
+        exactSampler.reset(rhi->newSampler(QRhiSampler::Nearest, QRhiSampler::Nearest,
+            QRhiSampler::None, QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
+        exactSampler->create();
 
-        // só a forma das ligações; cada tile tem as suas, com a textura dele
-        layout.reset(rhi->newShaderResourceBindings());
-        layout->setBindings(
-            {QRhiShaderResourceBinding::uniformBuffer(0,
-                 QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
-                 uniforms.get()),
-                QRhiShaderResourceBinding::sampledTexture(
-                    1, QRhiShaderResourceBinding::FragmentStage, nullptr, smoothSampler.get())});
-        layout->create();
+        // dois triângulos que cobrem o alvo inteiro
+        constexpr std::array<float, 12> wholeScreen {-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1};
+        screen.reset(
+            rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, sizeof(wholeScreen)));
+        screen->create();
+        updates->uploadStaticBuffer(screen.get(), wholeScreen.data());
+        picture.reset(
+            rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer, 12 * sizeof(float)));
+        picture->create();
 
-        pipeline.reset(rhi->newGraphicsPipeline());
-        pipeline->setShaderStages(
-            {{QRhiShaderStage::Vertex, shaderFrom(u":/canvas/canvas.vert.qsb"_s)},
-                {QRhiShaderStage::Fragment, shaderFrom(u":/canvas/canvas.frag.qsb"_s)}});
-        QRhiVertexInputLayout input;
-        input.setBindings({{floatsPerVertex * sizeof(float)}});
-        input.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, 0},
-            {0, 1, QRhiVertexInputAttribute::Float2, 2 * sizeof(float)}});
-        pipeline->setVertexInputLayout(input);
-        pipeline->setShaderResourceBindings(layout.get());
-        pipeline->setRenderPassDescriptor(pass);
-        pipeline->create();
+        // um alvo só para tirar a forma do passe; os de verdade vêm com o tamanho da tela
+        std::unique_ptr<QRhiTexture> sample(
+            rhi->newTexture(QRhiTexture::RGBA8, QSize(1, 1), 1, QRhiTexture::RenderTarget));
+        sample->create();
+        std::unique_ptr<QRhiTextureRenderTarget> sampleTarget(rhi->newTextureRenderTarget(
+            QRhiTextureRenderTargetDescription(QRhiColorAttachment(sample.get()))));
+        targetPass.reset(sampleTarget->newCompatibleRenderPassDescriptor());
+        std::unique_ptr<QRhiTextureRenderTarget> sampleKept(rhi->newTextureRenderTarget(
+            QRhiTextureRenderTargetDescription(QRhiColorAttachment(sample.get())),
+            QRhiTextureRenderTarget::PreserveColorContents));
+        keptPass.reset(sampleKept->newCompatibleRenderPassDescriptor());
+
+        tileLayout.reset(bindings({viewBinding(), textureAt(1, nullptr, smoothSampler.get())}));
+        overLayout.reset(bindings({viewBinding(), textureAt(1, nullptr, smoothSampler.get()),
+            textureAt(2, nullptr, exactSampler.get())}));
+        readLayout.reset(bindings({viewBinding(), textureAt(2, nullptr, exactSampler.get())}));
+
+        QRhiVertexInputLayout tileInput;
+        tileInput.setBindings({{floatsPerVertex * sizeof(float)}});
+        tileInput.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, 0},
+            {0, 1, QRhiVertexInputAttribute::Float2, 2 * sizeof(float)},
+            {0, 2, QRhiVertexInputAttribute::Float2, 4 * sizeof(float)}});
+        QRhiVertexInputLayout pointInput;
+        pointInput.setBindings({{2 * sizeof(float)}});
+        pointInput.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, 0}});
+
+        normalPipeline.reset(pipeline(
+            u"tile.vert"_s, u"tile.frag"_s, tileInput, tileLayout.get(), targetPass.get(), true));
+        overPipeline.reset(pipeline(
+            u"tile.vert"_s, u"blend.frag"_s, tileInput, overLayout.get(), targetPass.get(), false));
+        copyPipeline.reset(pipeline(u"screen.vert"_s, u"copy.frag"_s, pointInput, readLayout.get(),
+            targetPass.get(), false));
+        picturePipeline.reset(pipeline(
+            u"picture.vert"_s, u"picture.frag"_s, pointInput, readLayout.get(), screenPass, false));
     }
 
-    // Uma textura por tile da figura, e os vértices de todos, em pixels da figura.
-    void createTiles(int width, int height, QRhiResourceUpdateBatch *updates)
+    // Os dois alvos acompanham o tamanho da tela; o que lia deles é refeito.
+    void fitTargets(QSize size)
     {
-        tiles.clear();
-        std::vector<float> corners;
-        for (int top = 0; top < height; top += tileSize) {
-            for (int left = 0; left < width; left += tileSize) {
-                Tile tile;
-                tile.area = {.left = left,
-                    .top = top,
-                    .right = std::min(left + tileSize, width),
-                    .bottom = std::min(top + tileSize, height)};
-                tile.texture.reset(rhi->newTexture(QRhiTexture::RGBA8,
-                    QSize(tile.area.width(), tile.area.height()), 1,
-                    QRhiTexture::MipMapped | QRhiTexture::UsedWithGenerateMips));
-                tile.texture->create();
-                tile.smooth.reset(bindingsFor(tile.texture.get(), smoothSampler.get()));
-                tile.sharp.reset(bindingsFor(tile.texture.get(), sharpSampler.get()));
-                const auto l = static_cast<float>(tile.area.left);
-                const auto t = static_cast<float>(tile.area.top);
-                const auto r = static_cast<float>(tile.area.right);
-                const auto b = static_cast<float>(tile.area.bottom);
-                corners.insert(corners.end(),
-                    {l, t, 0, 0, r, t, 1, 0, l, b, 0, 1, l, b, 0, 1, r, t, 1, 0, r, b, 1, 1});
-                tiles.push_back(std::move(tile));
+        if (size == targetSize) {
+            return;
+        }
+        targetSize = size;
+        for (Target &target : targets) {
+            target.texture.reset(
+                rhi->newTexture(QRhiTexture::RGBA8, size, 1, QRhiTexture::RenderTarget));
+            target.texture->create();
+            target.fresh.reset(rhi->newTextureRenderTarget(
+                QRhiTextureRenderTargetDescription(QRhiColorAttachment(target.texture.get()))));
+            target.fresh->setRenderPassDescriptor(targetPass.get());
+            target.fresh->create();
+            target.kept.reset(rhi->newTextureRenderTarget(
+                QRhiTextureRenderTargetDescription(QRhiColorAttachment(target.texture.get())),
+                QRhiTextureRenderTarget::PreserveColorContents));
+            target.kept->setRenderPassDescriptor(keptPass.get());
+            target.kept->create();
+            target.reading.reset(
+                bindings({viewBinding(), textureAt(2, target.texture.get(), exactSampler.get())}));
+        }
+        for (auto &[id, tiles] : layers) {
+            for (auto &[corner, tile] : tiles) {
+                for (auto &over : tile.over) {
+                    over.reset();
+                }
             }
         }
-        vertices.reset(rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer,
-            static_cast<quint32>(corners.size() * sizeof(float))));
-        vertices->create();
-        updates->uploadStaticBuffer(vertices.get(), corners.data());
     }
 
-    QRhiShaderResourceBindings *bindingsFor(QRhiTexture *texture, QRhiSampler *sampler) const
+    // Manda para a GPU os tiles que não são mais os mesmos objetos, e solta os
+    // que sumiram. A conversão dos pixels roda nos núcleos todos.
+    void sync(const domain::Document &shown, QRhiResourceUpdateBatch *updates)
     {
-        QRhiShaderResourceBindings *bindings = rhi->newShaderResourceBindings();
-        bindings->setBindings(
-            {QRhiShaderResourceBinding::uniformBuffer(0,
-                 QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage,
-                 uniforms.get()),
-                QRhiShaderResourceBinding::sampledTexture(
-                    1, QRhiShaderResourceBinding::FragmentStage, texture, sampler)});
-        bindings->create();
-        return bindings;
+        std::unordered_map<int, LayerTiles> next;
+        std::vector<std::pair<Tile *, const domain::Tile *>> changed;
+        for (const domain::Layer &layer : shown.layers()) {
+            LayerTiles &before = layers[layer.id];
+            LayerTiles &after = next[layer.id];
+            for (const auto &placed : layer.pixels.placedTiles()) {
+                const std::pair corner {placed.left, placed.top};
+                Tile tile;
+                if (auto found = before.find(corner); found != before.end()) {
+                    tile = std::move(found->second);
+                }
+                const bool stale = tile.source != placed.tile;
+                Tile &kept = after.emplace(corner, std::move(tile)).first->second;
+                if (stale) {
+                    changed.emplace_back(&kept, placed.tile);
+                }
+            }
+        }
+        layers = std::move(next);
+        const auto images = QtConcurrent::blockingMapped<QList<QImage>>(
+            changed, [](const std::pair<Tile *, const domain::Tile *> &item) {
+                return premultiplied(*item.second);
+            });
+        for (qsizetype index = 0; index < images.size(); ++index) {
+            const auto &[tile, source] = changed[toSize(static_cast<int>(index))];
+            upload(*tile, *source, images[index], updates);
+        }
     }
 
-    // Compõe de novo a parte de area em cada tile que ela toca e manda para a GPU.
-    void upload(
-        const domain::Document &picture, const PixelRect &area, QRhiResourceUpdateBatch *updates)
+    void upload(Tile &tile, const domain::Tile &source, const QImage &pixels,
+        QRhiResourceUpdateBatch *updates) const
     {
-        for (Tile &tile : tiles) {
-            const PixelRect part = tile.area.intersected(area);
-            if (part.isEmpty()) {
+        if (tile.texture == nullptr) {
+            tile.texture.reset(
+                rhi->newTexture(QRhiTexture::RGBA8, QSize(source.width(), source.height()), 1,
+                    QRhiTexture::MipMapped | QRhiTexture::UsedWithGenerateMips));
+            tile.texture->create();
+            tile.smooth.reset(
+                bindings({viewBinding(), textureAt(1, tile.texture.get(), smoothSampler.get())}));
+            tile.sharp.reset(
+                bindings({viewBinding(), textureAt(1, tile.texture.get(), sharpSampler.get())}));
+        }
+        tile.source = &source;
+        updates->uploadTexture(tile.texture.get(), pixels);
+        updates->generateMips(tile.texture.get());
+    }
+
+    // Os tiles que aparecem, camada a camada, a de baixo primeiro. Camadas
+    // normais seguidas ficam no mesmo grupo; cada camada de outro modo é um grupo.
+    struct Draw {
+        QRhiShaderResourceBindings *bindings = nullptr;
+        Tile *tile = nullptr;
+        quint32 first = 0;
+    };
+    struct Run {
+        bool over = false;
+        std::vector<Draw> draws;
+    };
+
+    std::vector<Run> collect(const domain::Document &shown, const domain::Rect &visible, bool sharp,
+        std::vector<float> &vertices)
+    {
+        std::vector<Run> runs(1);
+        const auto side = static_cast<double>(domain::tileSize);
+        for (const domain::Layer &layer : shown.layers()) {
+            if (!layer.visible || layer.opacity <= 0) {
                 continue;
             }
-            QRhiTextureSubresourceUploadDescription description(
-                premultiplied(domain::composite(picture, part)));
-            description.setDestinationTopLeft(
-                QPoint(part.left - tile.area.left, part.top - tile.area.top));
-            updates->uploadTexture(tile.texture.get(),
-                QRhiTextureUploadDescription(QRhiTextureUploadEntry(0, 0, description)));
-            updates->generateMips(tile.texture.get());
+            const bool normal = layer.blend == BlendMode::Normal;
+            if (!normal) {
+                runs.push_back({.over = true, .draws = {}});
+            }
+            for (auto &[corner, tile] : layers[layer.id]) {
+                const domain::Rect area {.left = static_cast<double>(layer.offsetX + corner.first),
+                    .top = static_cast<double>(layer.offsetY + corner.second),
+                    .right = layer.offsetX + corner.first + side,
+                    .bottom = layer.offsetY + corner.second + side};
+                if (area.right <= visible.left || area.left >= visible.right
+                    || area.bottom <= visible.top || area.top >= visible.bottom) {
+                    continue;
+                }
+                const auto first = static_cast<quint32>(vertices.size() / floatsPerVertex);
+                addQuad(vertices, area, static_cast<float>(layer.opacity),
+                    static_cast<float>(std::to_underlying(layer.blend)));
+                QRhiShaderResourceBindings *bindings = sharp ? tile.sharp.get() : tile.smooth.get();
+                runs.back().draws.push_back({.bindings = bindings, .tile = &tile, .first = first});
+            }
+            if (!normal) {
+                // as camadas normais de cima continuam no mesmo alvo
+                runs.push_back({});
+            }
         }
+        return runs;
+    }
+
+    void uploadQuads(
+        const std::vector<float> &vertices, QSizeF size, QRhiResourceUpdateBatch *updates)
+    {
+        const auto bytes =
+            static_cast<quint32>(std::max<std::size_t>(vertices.size(), 1) * sizeof(float));
+        if (quads == nullptr || quads->size() < bytes) {
+            quads.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer, bytes * 2));
+            quads->create();
+        }
+        if (!vertices.empty()) {
+            updates->updateDynamicBuffer(quads.get(), 0,
+                static_cast<quint32>(vertices.size() * sizeof(float)), vertices.data());
+        }
+        const auto right = static_cast<float>(size.width());
+        const auto bottom = static_cast<float>(size.height());
+        const std::array<float, 12> corners {
+            0, 0, right, 0, 0, bottom, 0, bottom, right, 0, right, bottom};
+        updates->updateDynamicBuffer(picture.get(), 0, sizeof(corners), corners.data());
+    }
+
+    // Compõe os grupos nos dois alvos; devolve o alvo em que a figura ficou.
+    // Um modo que não é o normal lê o que está embaixo de um alvo e escreve no
+    // outro; as camadas normais continuam no alvo em que estão, num passe que
+    // guarda o que havia. Copiar e depois misturar no mesmo passe perdia os
+    // desenhos misturados no Metal.
+    int compose(QRhiCommandBuffer *commands, std::vector<Run> &runs, bool sharp,
+        const QRhiViewport &viewport, QRhiResourceUpdateBatch *&updates)
+    {
+        const QRhiCommandBuffer::VertexInput quadInput(quads.get(), 0);
+        const QRhiCommandBuffer::VertexInput screenInput(screen.get(), 0);
+        int current = 0;
+        bool first = true;
+        for (Run &run : runs) {
+            if (run.draws.empty() && !first && !run.over) {
+                continue;
+            }
+            const int reading = current;
+            if (run.over) {
+                current = 1 - current;
+            }
+            Target &target = targets.at(toSize(current));
+            QRhiTextureRenderTarget *into =
+                first || run.over ? target.fresh.get() : target.kept.get();
+            commands->beginPass(into, Qt::transparent, {1.0F, 0}, std::exchange(updates, nullptr));
+            first = false;
+            commands->setViewport(viewport);
+            if (run.over) {
+                commands->setGraphicsPipeline(copyPipeline.get());
+                commands->setShaderResources(targets.at(toSize(reading)).reading.get());
+                commands->setVertexInput(0, 1, &screenInput);
+                commands->draw(verticesPerQuad);
+            }
+            if (!run.draws.empty()) {
+                commands->setGraphicsPipeline(run.over ? overPipeline.get() : normalPipeline.get());
+                commands->setVertexInput(0, 1, &quadInput);
+                for (const Draw &draw : run.draws) {
+                    commands->setShaderResources(
+                        run.over ? overBindings(*draw.tile, reading, sharp) : draw.bindings);
+                    commands->draw(verticesPerQuad, 1, draw.first);
+                }
+            }
+            commands->endPass();
+        }
+        return current;
+    }
+
+    // A figura composta sobre o xadrez, cercada de cinza.
+    void present(QRhiCommandBuffer *commands, QRhiRenderTarget *screenTarget, int composed,
+        const QRhiViewport &viewport, bool shows)
+    {
+        commands->beginPass(screenTarget, around(), {1.0F, 0});
+        if (shows) {
+            const QRhiCommandBuffer::VertexInput pictureInput(picture.get(), 0);
+            commands->setGraphicsPipeline(picturePipeline.get());
+            commands->setViewport(viewport);
+            commands->setShaderResources(targets.at(toSize(composed)).reading.get());
+            commands->setVertexInput(0, 1, &pictureInput);
+            commands->draw(verticesPerQuad);
+        }
+        commands->endPass();
+    }
+
+    QRhiShaderResourceBindings *overBindings(Tile &tile, int reading, bool sharp)
+    {
+        auto &slot = tile.over.at(toSize(reading * 2 + (sharp ? 1 : 0)));
+        if (slot == nullptr) {
+            slot.reset(bindings({viewBinding(),
+                textureAt(1, tile.texture.get(), sharp ? sharpSampler.get() : smoothSampler.get()),
+                textureAt(2, targets.at(toSize(reading)).texture.get(), exactSampler.get())}));
+        }
+        return slot.get();
     }
 };
 
@@ -202,7 +476,6 @@ CanvasView::CanvasView(QWidget *parent)
     setObjectName(u"canvas"_s);
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(false);
-    setAttribute(Qt::WA_AcceptTouchEvents, false);
 }
 
 CanvasView::~CanvasView() = default;
@@ -211,14 +484,12 @@ void CanvasView::showPicture(const domain::Document &picture)
 {
     m_picture = picture;
     m_viewport.setPicture(picture.width(), picture.height());
-    m_rebuild = true;
-    m_dirty.reset();
+    m_changed = true;
     Q_EMIT zoomChanged(m_viewport.zoom());
     update();
 }
 
-void CanvasView::updatePicture(
-    const domain::Document &picture, std::optional<domain::PixelRect> area)
+void CanvasView::updatePicture(const domain::Document &picture)
 {
     if (!m_picture.has_value() || picture.width() != m_picture->width()
         || picture.height() != m_picture->height()) {
@@ -226,14 +497,7 @@ void CanvasView::updatePicture(
         return;
     }
     m_picture = picture;
-    if (area.has_value()) {
-        markDirty(*area);
-    }
-}
-
-void CanvasView::markDirty(const domain::PixelRect &area)
-{
-    m_dirty = m_dirty.has_value() ? m_dirty->united(area) : area;
+    m_changed = true;
     update();
 }
 
@@ -282,67 +546,61 @@ QPointF CanvasView::toPicture(QPointF viewPoint) const
 
 void CanvasView::initialize(QRhiCommandBuffer *commands)
 {
-    static_cast<void>(commands);
     if (m_gpu->rhi != rhi()) {
         m_gpu = std::make_unique<Gpu>();
         m_gpu->rhi = rhi();
-        m_gpu->createPipeline(renderTarget()->renderPassDescriptor());
-        m_rebuild = m_picture.has_value();
+        QRhiResourceUpdateBatch *updates = rhi()->nextResourceUpdateBatch();
+        m_gpu->create(renderTarget()->renderPassDescriptor(), updates);
+        commands->resourceUpdate(updates);
+        m_changed = m_picture.has_value();
     }
+    m_gpu->fitTargets(renderTarget()->pixelSize());
 }
 
 void CanvasView::render(QRhiCommandBuffer *commands)
 {
     Gpu &gpu = *m_gpu;
     QRhiResourceUpdateBatch *updates = gpu.rhi->nextResourceUpdateBatch();
-    if (m_picture.has_value()) {
-        const PixelRect whole {
-            .left = 0, .top = 0, .right = m_picture->width(), .bottom = m_picture->height()};
-        if (m_rebuild) {
-            gpu.createTiles(m_picture->width(), m_picture->height(), updates);
-            gpu.upload(*m_picture, whole, updates);
-            m_rebuild = false;
-            m_dirty.reset();
-        } else if (m_dirty.has_value()) {
-            gpu.upload(*m_picture, m_dirty->intersected(whole), updates);
-            m_dirty.reset();
-        }
+    if (m_changed && m_picture.has_value()) {
+        gpu.sync(*m_picture, updates);
+        m_changed = false;
     }
-
     const QSize pixels = renderTarget()->pixelSize();
     const double ratio = pixels.width() / std::max(1.0, static_cast<double>(width()));
-    QMatrix4x4 transform = gpu.rhi->clipSpaceCorrMatrix();
+    updates->updateDynamicBuffer(
+        gpu.uniforms.get(), 0, uniformBytes, viewUniform(pixels, ratio).data());
+
+    // de perto os pixels aparecem como quadrados; de longe, misturados
+    const bool sharp = m_viewport.zoom() * ratio >= 1;
+    std::vector<float> vertices;
+    std::vector<Gpu::Run> runs(1);
+    QSizeF size;
+    if (m_picture.has_value()) {
+        runs = gpu.collect(*m_picture, m_viewport.visiblePicture(), sharp, vertices);
+        size = QSizeF(m_picture->width(), m_picture->height());
+    }
+    gpu.uploadQuads(vertices, size, updates);
+    const QRhiViewport viewport(
+        0, 0, static_cast<float>(pixels.width()), static_cast<float>(pixels.height()));
+    const int composed = gpu.compose(commands, runs, sharp, viewport, updates);
+    gpu.present(commands, renderTarget(), composed, viewport, m_picture.has_value());
+    Q_EMIT frameShown();
+}
+
+std::array<float, uniformBytes / sizeof(float)> CanvasView::viewUniform(
+    QSize pixels, double ratio) const
+{
+    QMatrix4x4 transform = m_gpu->rhi->clipSpaceCorrMatrix();
     transform.ortho(0, static_cast<float>(width()), static_cast<float>(height()), 0, -1, 1);
     const domain::Point origin = m_viewport.origin();
     transform.translate(static_cast<float>(origin.x), static_cast<float>(origin.y));
     transform.scale(static_cast<float>(m_viewport.zoom()));
     std::array<float, uniformBytes / sizeof(float)> uniform {};
     std::memcpy(uniform.data(), transform.constData(), 16 * sizeof(float));
-    uniform[16] = checkerSide * static_cast<float>(ratio);
-    updates->updateDynamicBuffer(gpu.uniforms.get(), 0, uniformBytes, uniform.data());
-
-    commands->beginPass(renderTarget(), around(), {1.0F, 0}, updates);
-    if (m_picture.has_value() && !gpu.tiles.empty()) {
-        commands->setGraphicsPipeline(gpu.pipeline.get());
-        commands->setViewport(QRhiViewport(
-            0, 0, static_cast<float>(pixels.width()), static_cast<float>(pixels.height())));
-        const QRhiCommandBuffer::VertexInput input(gpu.vertices.get(), 0);
-        commands->setVertexInput(0, 1, &input);
-        // de perto os pixels aparecem como quadrados; de longe, misturados
-        const bool sharp = m_viewport.zoom() * ratio >= 1;
-        const domain::Rect visible = m_viewport.visiblePicture();
-        for (std::size_t index = 0; index < gpu.tiles.size(); ++index) {
-            const Gpu::Tile &tile = gpu.tiles[index];
-            if (tile.area.right <= visible.left || tile.area.left >= visible.right
-                || tile.area.bottom <= visible.top || tile.area.top >= visible.bottom) {
-                continue;
-            }
-            commands->setShaderResources(sharp ? tile.sharp.get() : tile.smooth.get());
-            commands->draw(verticesPerTile, 1, static_cast<quint32>(index * verticesPerTile));
-        }
-    }
-    commands->endPass();
-    Q_EMIT frameShown();
+    uniform[16] = static_cast<float>(pixels.width());
+    uniform[17] = static_cast<float>(pixels.height());
+    uniform[18] = checkerSide * static_cast<float>(ratio);
+    return uniform;
 }
 
 void CanvasView::releaseResources()

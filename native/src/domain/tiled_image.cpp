@@ -126,6 +126,20 @@ std::vector<const Tile *> TiledImage::tiles() const
     return found;
 }
 
+std::vector<TiledImage::PlacedTile> TiledImage::placedTiles() const
+{
+    std::vector<PlacedTile> placed;
+    for (int row = 0; row < rows(); ++row) {
+        for (int column = 0; column < m_columns; ++column) {
+            if (const SharedTile &tile = tileAt(column, row); tile != nullptr) {
+                placed.push_back(
+                    {.left = tileLeft(column), .top = tileTop(row), .tile = tile.get()});
+            }
+        }
+    }
+    return placed;
+}
+
 TiledImage TiledImage::patched(const RgbaImage &patch, int x, int y, const Changes &changes) const
 {
     TiledImage next(*this);

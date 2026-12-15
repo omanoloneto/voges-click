@@ -25,7 +25,8 @@ private Q_SLOTS:
         LanguageChoice languages(store, {"pt-BR"});
         InterfaceTranslator translator;
         const FakePictureReader reader;
-        const MainWindow window(languages, translator, reader);
+        SequentialWorkers workers;
+        const MainWindow window(languages, translator, reader, workers);
 
         QCOMPARE(menu(window, u"fileMenu"_s)->title(), u"&Arquivo"_s);
         QVERIFY(action(window, u"systemLanguageAction"_s)->isChecked());
@@ -37,7 +38,8 @@ private Q_SLOTS:
         LanguageChoice languages(store, {"fr-FR"});
         InterfaceTranslator translator;
         const FakePictureReader reader;
-        const MainWindow window(languages, translator, reader);
+        SequentialWorkers workers;
+        const MainWindow window(languages, translator, reader, workers);
 
         QCOMPARE(menu(window, u"fileMenu"_s)->title(), u"&File"_s);
         QCOMPARE(action(window, u"quitAction"_s)->text(), u"&Quit"_s);
@@ -49,7 +51,8 @@ private Q_SLOTS:
         LanguageChoice languages(store, {"en-US"});
         InterfaceTranslator translator;
         const FakePictureReader reader;
-        const MainWindow window(languages, translator, reader);
+        SequentialWorkers workers;
+        const MainWindow window(languages, translator, reader, workers);
 
         action(window, u"languageAction_es"_s)->trigger();
 
@@ -69,7 +72,8 @@ private Q_SLOTS:
         LanguageChoice languages(store, {"pt-BR"});
         InterfaceTranslator translator;
         const FakePictureReader reader;
-        const MainWindow window(languages, translator, reader);
+        SequentialWorkers workers;
+        const MainWindow window(languages, translator, reader, workers);
         QVERIFY(action(window, u"languageAction_es"_s)->isChecked());
 
         action(window, u"systemLanguageAction"_s)->trigger();
@@ -85,7 +89,8 @@ private Q_SLOTS:
         LanguageChoice languages(store, {"pt-BR"});
         InterfaceTranslator translator;
         const FakePictureReader reader;
-        const MainWindow window(languages, translator, reader);
+        SequentialWorkers workers;
+        const MainWindow window(languages, translator, reader, workers);
 
         QCOMPARE(action(window, u"languageAction_en"_s)->text(), u"English"_s);
         QCOMPARE(action(window, u"languageAction_pt"_s)->text(), u"Português"_s);
@@ -98,7 +103,8 @@ private Q_SLOTS:
         LanguageChoice languages(store, {"en-US"});
         InterfaceTranslator translator;
         const FakePictureReader reader;
-        const MainWindow window(languages, translator, reader);
+        SequentialWorkers workers;
+        const MainWindow window(languages, translator, reader, workers);
 
         QCOMPARE(action(window, u"quitAction"_s)->shortcut(), QKeySequence(QKeySequence::Quit));
     }
@@ -109,7 +115,8 @@ private Q_SLOTS:
         LanguageChoice languages(store, {"en"});
         InterfaceTranslator translator;
         const FakePictureReader reader;
-        const MainWindow window(languages, translator, reader);
+        SequentialWorkers workers;
+        const MainWindow window(languages, translator, reader, workers);
         QCOMPARE(window.editor().picture().width(), 1920);
         QCOMPARE(window.editor().picture().layers().front().name, std::string("Background"));
         QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
@@ -121,7 +128,8 @@ private Q_SLOTS:
         LanguageChoice languages(store, {"en"});
         InterfaceTranslator translator;
         const FakePictureReader reader;
-        MainWindow window(languages, translator, reader);
+        SequentialWorkers workers;
+        MainWindow window(languages, translator, reader, workers);
         window.resize(1000, 700);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -148,7 +156,8 @@ private Q_SLOTS:
                                  .name = "Photo",
                                  .pixels = click::domain::TiledImage::transparent(30, 20)}}),
                 .loss = ReadLoss::None};
-        MainWindow window(languages, translator, reader);
+        SequentialWorkers workers;
+        MainWindow window(languages, translator, reader, workers);
         QSignalSpy opened(&window, &MainWindow::fileOpened);
         window.openFile(u"/pictures/photo.png"_s);
         QVERIFY(opened.wait());
@@ -164,7 +173,8 @@ private Q_SLOTS:
         LanguageChoice languages(store, {"en"});
         InterfaceTranslator translator;
         const FakePictureReader reader;
-        const MainWindow window(languages, translator, reader);
+        SequentialWorkers workers;
+        const MainWindow window(languages, translator, reader, workers);
         action(window, u"eraserAction"_s)->trigger();
         QCOMPARE(window.editor().pen().kind, click::domain::PenKind::Eraser);
         action(window, u"largerAction"_s)->trigger();

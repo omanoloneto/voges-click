@@ -2,6 +2,7 @@
 
 #include "application/paint_stroke.h"
 #include "application/picture_history.h"
+#include "application/workers.h"
 #include "domain/pen_stroke.h"
 
 #include <QObject>
@@ -24,12 +25,18 @@ public:
     static constexpr double minSize = 1;
     static constexpr double maxSize = 1000;
 
-    // canvas é de quem chama e precisa viver mais que o editor.
-    PictureEditor(CanvasView &canvas, domain::Document picture, QObject *parent = nullptr);
+    // canvas e workers são de quem chama e precisam viver mais que o editor.
+    PictureEditor(CanvasView &canvas, application::Workers &workers, domain::Document picture,
+        QObject *parent = nullptr);
 
     [[nodiscard]] const domain::Document &picture() const noexcept { return m_history->picture(); }
     // Figura nova ou aberta: o histórico da anterior vai embora.
     void open(domain::Document picture);
+
+    // Id que não é de nenhuma camada é ignorado.
+    void setActiveLayer(int id);
+    // Os tiques seguidos de um controle deslizante contam como um passo só do desfazer.
+    void setActiveLayerOpacity(double opacity);
 
     [[nodiscard]] const domain::Pen &pen() const noexcept { return m_pen; }
     void setTool(domain::PenKind kind);
@@ -53,9 +60,10 @@ private:
     void move(QPointF at, qreal pressure);
     void release();
     void cancelStroke();
-    void showChange(const domain::Document &before);
+    void showChange();
 
     CanvasView &m_canvas;
+    application::Workers &m_workers;
     std::unique_ptr<application::PictureHistory> m_history;
     std::optional<application::PaintStroke> m_stroke;
     domain::Pen m_pen;

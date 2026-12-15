@@ -16,8 +16,15 @@ target_link_libraries(click_ui PUBLIC click_application Qt6::Widgets Qt6::Concur
 # os shaders do canvas, compilados pelo qsb para Metal, Direct3D, Vulkan e OpenGL
 qt_add_shaders(click_ui "canvas_shaders"
     PREFIX "/canvas"
-    BASE ${CMAKE_CURRENT_SOURCE_DIR}
-    FILES ${CMAKE_CURRENT_SOURCE_DIR}/canvas.vert ${CMAKE_CURRENT_SOURCE_DIR}/canvas.frag
+    BASE ${CMAKE_CURRENT_SOURCE_DIR}/shaders
+    FILES
+        ${CMAKE_CURRENT_SOURCE_DIR}/shaders/tile.vert
+        ${CMAKE_CURRENT_SOURCE_DIR}/shaders/tile.frag
+        ${CMAKE_CURRENT_SOURCE_DIR}/shaders/blend.frag
+        ${CMAKE_CURRENT_SOURCE_DIR}/shaders/screen.vert
+        ${CMAKE_CURRENT_SOURCE_DIR}/shaders/copy.frag
+        ${CMAKE_CURRENT_SOURCE_DIR}/shaders/picture.vert
+        ${CMAKE_CURRENT_SOURCE_DIR}/shaders/picture.frag
 )
 click_enable_warnings(click_ui)
 

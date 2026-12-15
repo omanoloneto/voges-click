@@ -33,7 +33,8 @@ private Q_SLOTS:
     void theStrokeShowsWhileItIsDrawnAndIsOneStepWhenFinished()
     {
         PictureHistory history(paper());
-        PaintStroke stroke(history, pencil, {.x = 100, .y = 100});
+        SequentialWorkers workers;
+        PaintStroke stroke(history, workers, pencil, {.x = 100, .y = 100});
         QVERIFY(stroke.paints());
         QVERIFY(stroke.started().has_value());
         static_cast<void>(stroke.moveTo({.x = 300, .y = 100}));
@@ -52,7 +53,8 @@ private Q_SLOTS:
     void eachMoveSaysWhatChanged()
     {
         PictureHistory history(paper());
-        PaintStroke stroke(history, pencil, {.x = 100, .y = 100});
+        SequentialWorkers workers;
+        PaintStroke stroke(history, workers, pencil, {.x = 100, .y = 100});
         Document before = stroke.preview();
         const auto changed = stroke.moveTo({.x = 140, .y = 120});
         QVERIFY(changed.has_value());
@@ -69,7 +71,8 @@ private Q_SLOTS:
         Layer hidden = picture.layers().front();
         hidden.visible = false;
         PictureHistory history(picture.replacing(hidden));
-        PaintStroke stroke(history, pencil, {.x = 100, .y = 100});
+        SequentialWorkers workers;
+        PaintStroke stroke(history, workers, pencil, {.x = 100, .y = 100});
         QVERIFY(!stroke.paints());
         QCOMPARE(stroke.moveTo({.x = 200, .y = 100}), std::nullopt);
         stroke.finish();
@@ -80,7 +83,8 @@ private Q_SLOTS:
     {
         PictureHistory history(Document(
             600, 400, {{.id = 1, .name = "Small", .pixels = TiledImage::filled(50, 50, white)}}));
-        PaintStroke stroke(history, pencil, {.x = 500, .y = 300});
+        SequentialWorkers workers;
+        PaintStroke stroke(history, workers, pencil, {.x = 500, .y = 300});
         stroke.finish();
         const Layer &grown = history.picture().layers().front();
         QCOMPARE(grown.bounds(), (PixelRect {.left = 0, .top = 0, .right = 600, .bottom = 400}));
@@ -91,7 +95,8 @@ private Q_SLOTS:
     void paintStaysInsideThePicture()
     {
         PictureHistory history(paper(100, 100));
-        PaintStroke stroke(history, pencil, {.x = -50, .y = 50});
+        SequentialWorkers workers;
+        PaintStroke stroke(history, workers, pencil, {.x = -50, .y = 50});
         static_cast<void>(stroke.moveTo({.x = 50, .y = 50}));
         stroke.finish();
         const Layer &layer = history.picture().layers().front();
@@ -102,13 +107,40 @@ private Q_SLOTS:
     void movingTheEraserOverPaintTakesItAway()
     {
         PictureHistory history(paper());
-        PaintStroke eraser(history,
+        SequentialWorkers workers;
+        PaintStroke eraser(history, workers,
             {.kind = PenKind::Eraser, .color = black, .width = 20, .hardness = 1},
             {.x = 100, .y = 100});
         static_cast<void>(eraser.moveTo({.x = 200, .y = 100}));
         eraser.finish();
         QCOMPARE(shown(history.picture(), 150, 100).a, std::uint8_t {0});
         QCOMPARE(shown(history.picture(), 150, 200), white);
+    }
+
+    // Os pedaços de um movimento não dependem uns dos outros: em qualquer ordem, a mesma figura.
+    void piecesPaintedInAnyOrderGiveTheSamePicture()
+    {
+        class Backwards final : public Workers {
+        public:
+            void run(std::size_t count, const std::function<void(std::size_t)> &task) override
+            {
+                for (std::size_t index = count; index > 0; --index) {
+                    task(index - 1);
+                }
+            }
+        };
+        const Pen soft {.kind = PenKind::Brush, .color = black, .width = 300, .hardness = 0};
+        PictureHistory inOrder(paper(900, 700));
+        PictureHistory reversed(paper(900, 700));
+        SequentialWorkers sequential;
+        Backwards backwards;
+        PaintStroke one(inOrder, sequential, soft, {.x = 100, .y = 200});
+        PaintStroke other(reversed, backwards, soft, {.x = 100, .y = 200});
+        for (const Point point : {Point {.x = 400, .y = 260}, Point {.x = 700, .y = 500}}) {
+            QCOMPARE(one.moveTo(point), other.moveTo(point));
+        }
+        QVERIFY(one.preview().layers().front().pixels.toImage()
+            == other.preview().layers().front().pixels.toImage());
     }
 };
 
