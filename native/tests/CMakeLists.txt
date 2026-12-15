@@ -59,6 +59,34 @@ click_add_test(tst_document_difference
     SOURCES domain/tst_document_difference.cpp
     LIBRARIES click_domain)
 
+click_add_test(tst_layer_merge
+    SOURCES domain/tst_layer_merge.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_layer_commands
+    SOURCES application/tst_layer_commands.cpp
+    LIBRARIES click_application)
+
+click_add_test(tst_open_pictures
+    SOURCES application/tst_open_pictures.cpp
+    LIBRARIES click_application)
+
+click_add_test(tst_fill
+    SOURCES application/tst_fill.cpp
+    LIBRARIES click_application)
+
+click_add_test(tst_tool_settings
+    SOURCES application/tst_tool_settings.cpp
+    LIBRARIES click_application)
+
+click_add_test(tst_marks
+    SOURCES domain/tst_marks.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_mark_drag
+    SOURCES application/tst_mark_drag.cpp
+    LIBRARIES click_application)
+
 click_add_test(tst_paint_stroke
     SOURCES application/tst_paint_stroke.cpp
     LIBRARIES click_application)
@@ -77,6 +105,10 @@ click_add_test(tst_picture_history
 
 click_add_test(tst_save_format
     SOURCES application/tst_save_format.cpp
+    LIBRARIES click_application)
+
+click_add_test(tst_picture_source
+    SOURCES application/tst_picture_source.cpp
     LIBRARIES click_application)
 
 click_add_test(tst_settings_language_store
@@ -105,7 +137,7 @@ click_add_test(tst_viewport
 
 click_add_test(tst_main_window
     SOURCES ui/tst_main_window.cpp application/fake_language_store.h
-        application/fake_picture_reader.h
+        application/fake_picture_reader.h application/fake_picture_writer.h ui/fake_prompts.h
     LIBRARIES click_ui)
 
 add_subdirectory(layering)

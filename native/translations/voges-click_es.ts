@@ -2,18 +2,187 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es" sourcelanguage="en">
 <context>
+    <name>Prompts</name>
+    <message>
+        <source>Do you want to save the changes to “%1”?</source>
+        <translation>¿Quieres guardar los cambios en “%1”?</translation>
+    </message>
+    <message>
+        <source>Your changes will be lost if you don’t save them.</source>
+        <translation>Los cambios se pierden si no los guardas.</translation>
+    </message>
+    <message>
+        <source>Save picture</source>
+        <translation>Guardar imagen</translation>
+    </message>
+    <message>
+        <source>Rename layer</source>
+        <translation>Cambiar nombre de la capa</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>Nombre:</translation>
+    </message>
+    <message>
+        <source>New picture</source>
+        <translation>Nueva imagen</translation>
+    </message>
+    <message>
+        <source>Width:</source>
+        <translation>Ancho:</translation>
+    </message>
+    <message>
+        <source>Height:</source>
+        <translation>Alto:</translation>
+    </message>
+</context>
+<context>
+    <name>click::ui::ColorPanel</name>
+    <message>
+        <source>Colors</source>
+        <translation>Colores</translation>
+    </message>
+    <message>
+        <source>Foreground color</source>
+        <translation>Color frontal</translation>
+    </message>
+    <message>
+        <source>Background color</source>
+        <translation>Color de fondo</translation>
+    </message>
+    <message>
+        <source>Swap colors (X)</source>
+        <translation>Intercambiar colores (X)</translation>
+    </message>
+    <message>
+        <source>Click: foreground. Right click: background.</source>
+        <translation>Clic: frontal. Clic derecho: fondo.</translation>
+    </message>
+</context>
+<context>
+    <name>click::ui::LayersPanel</name>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Darken</source>
+        <translation>Oscurecer</translation>
+    </message>
+    <message>
+        <source>Multiply</source>
+        <translation>Multiplicar</translation>
+    </message>
+    <message>
+        <source>Color burn</source>
+        <translation>Subexponer color</translation>
+    </message>
+    <message>
+        <source>Lighten</source>
+        <translation>Aclarar</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>Trama</translation>
+    </message>
+    <message>
+        <source>Color dodge</source>
+        <translation>Sobreexponer color</translation>
+    </message>
+    <message>
+        <source>Linear dodge (add)</source>
+        <translation>Sobreexposición lineal (añadir)</translation>
+    </message>
+    <message>
+        <source>Overlay</source>
+        <translation>Superponer</translation>
+    </message>
+    <message>
+        <source>Soft light</source>
+        <translation>Luz suave</translation>
+    </message>
+    <message>
+        <source>Hard light</source>
+        <translation>Luz fuerte</translation>
+    </message>
+    <message>
+        <source>Difference</source>
+        <translation>Diferencia</translation>
+    </message>
+    <message>
+        <source>Exclusion</source>
+        <translation>Exclusión</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Tono</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Saturación</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Color</translation>
+    </message>
+    <message>
+        <source>Luminosity</source>
+        <translation>Luminosidad</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Capas</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacidad</translation>
+    </message>
+    <message>
+        <source>Blend mode</source>
+        <translation>Modo de fusión</translation>
+    </message>
+</context>
+<context>
     <name>click::ui::MainWindow</name>
     <message>
         <source>Background</source>
         <translation>Fondo</translation>
     </message>
     <message>
+        <source>Layer %1</source>
+        <translation>Capa %1</translation>
+    </message>
+    <message>
         <source>&amp;File</source>
         <translation>&amp;Archivo</translation>
     </message>
     <message>
+        <source>&amp;New…</source>
+        <translation>&amp;Nuevo…</translation>
+    </message>
+    <message>
         <source>&amp;Open…</source>
         <translation>&amp;Abrir…</translation>
+    </message>
+    <message>
+        <source>&amp;Close</source>
+        <translation>Ce&amp;rrar</translation>
+    </message>
+    <message>
+        <source>Ne&amp;xt picture</source>
+        <translation>Imagen &amp;siguiente</translation>
+    </message>
+    <message>
+        <source>Pre&amp;vious picture</source>
+        <translation>Imagen a&amp;nterior</translation>
+    </message>
+    <message>
+        <source>&amp;Save</source>
+        <translation>&amp;Guardar</translation>
+    </message>
+    <message>
+        <source>Save &amp;as…</source>
+        <translation>Guardar &amp;como…</translation>
     </message>
     <message>
         <source>&amp;Language</source>
@@ -92,6 +261,98 @@
         <translation>Pincel más &amp;duro</translation>
     </message>
     <message>
+        <source>&amp;Color picker</source>
+        <translation>Selector de &amp;color</translation>
+    </message>
+    <message>
+        <source>Paint b&amp;ucket</source>
+        <translation>Bo&amp;te de pintura</translation>
+    </message>
+    <message>
+        <source>&amp;Gradient</source>
+        <translation>De&amp;gradado</translation>
+    </message>
+    <message>
+        <source>L&amp;ine</source>
+        <translation>Lí&amp;nea</translation>
+    </message>
+    <message>
+        <source>&amp;Rectangle</source>
+        <translation>Rectángul&amp;o</translation>
+    </message>
+    <message>
+        <source>Elli&amp;pse</source>
+        <translation>&amp;Elipse</translation>
+    </message>
+    <message>
+        <source>S&amp;wap colors</source>
+        <translation>&amp;Intercambiar colores</translation>
+    </message>
+    <message>
+        <source>&amp;Default colors</source>
+        <translation>Colores p&amp;redeterminados</translation>
+    </message>
+    <message>
+        <source>&amp;Layer</source>
+        <translation>&amp;Capa</translation>
+    </message>
+    <message>
+        <source>&amp;New layer</source>
+        <translation>&amp;Nueva capa</translation>
+    </message>
+    <message>
+        <source>&amp;Duplicate layer</source>
+        <translation>&amp;Duplicar capa</translation>
+    </message>
+    <message>
+        <source>De&amp;lete layer</source>
+        <translation>E&amp;liminar capa</translation>
+    </message>
+    <message>
+        <source>&amp;Rename layer…</source>
+        <translation>&amp;Cambiar nombre de la capa…</translation>
+    </message>
+    <message>
+        <source>&amp;Merge down</source>
+        <translation>Co&amp;mbinar hacia abajo</translation>
+    </message>
+    <message>
+        <source>&amp;Flatten image</source>
+        <translation>&amp;Acoplar imagen</translation>
+    </message>
+    <message>
+        <source>Bring &amp;forward</source>
+        <translation>&amp;Traer adelante</translation>
+    </message>
+    <message>
+        <source>Send &amp;backward</source>
+        <translation>Enviar atrá&amp;s</translation>
+    </message>
+    <message>
+        <source>Bring to fron&amp;t</source>
+        <translation>Traer al &amp;frente</translation>
+    </message>
+    <message>
+        <source>Send to b&amp;ack</source>
+        <translation>&amp;Enviar al fondo</translation>
+    </message>
+    <message>
+        <source>Select layer a&amp;bove</source>
+        <translation>Seleccionar la capa de a&amp;rriba</translation>
+    </message>
+    <message>
+        <source>Select layer be&amp;low</source>
+        <translation>Seleccionar la capa de a&amp;bajo</translation>
+    </message>
+    <message>
+        <source>&amp;Show or hide layer</source>
+        <translation>Mostrar u &amp;ocultar capa</translation>
+    </message>
+    <message>
+        <source>Untitled</source>
+        <translation>Sin título</translation>
+    </message>
+    <message>
         <source>%1 px, hardness %2%  ·  %3%</source>
         <translation>%1 px, dureza %2%  ·  %3%</translation>
     </message>
@@ -118,6 +379,53 @@
     <message>
         <source>The file could not be read.</source>
         <translation>No se pudo leer el archivo.</translation>
+    </message>
+    <message>
+        <source>Some things in this PSD (groups, masks, effects or editable text) were simplified. Save keeps the original untouched and asks for a new file.</source>
+        <translation>Algunas cosas de este PSD (grupos, máscaras, efectos o texto editable) se simplificaron. Guardar no toca el original y pide un archivo nuevo.</translation>
+    </message>
+    <message>
+        <source>This kind of PSD opens as a single layer. Save keeps the original untouched and asks for a new file.</source>
+        <translation>Este tipo de PSD se abre como una sola capa. Guardar no toca el original y pide un archivo nuevo.</translation>
+    </message>
+    <message>
+        <source>Save picture</source>
+        <translation>Guardar imagen</translation>
+    </message>
+    <message>
+        <source>The picture could not be saved.</source>
+        <translation>No se pudo guardar la imagen.</translation>
+    </message>
+    <message>
+        <source>A flat %1 copy was saved. Save as PSD to keep the layers.</source>
+        <translation>Se guardó una copia acoplada en %1. Guarda como PSD para conservar las capas.</translation>
+    </message>
+</context>
+<context>
+    <name>click::ui::ToolOptionsBar</name>
+    <message>
+        <source>Tool options</source>
+        <translation>Opciones de la herramienta</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Tamaño</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacidad</translation>
+    </message>
+    <message>
+        <source>Hardness</source>
+        <translation>Dureza</translation>
+    </message>
+    <message>
+        <source>Tolerance</source>
+        <translation>Tolerancia</translation>
+    </message>
+    <message>
+        <source>Filled</source>
+        <translation>Rellena</translation>
     </message>
 </context>
 </TS>

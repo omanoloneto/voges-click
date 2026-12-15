@@ -52,6 +52,11 @@ RgbaImage composite(const Document &document, const PixelRect &area)
     return shown;
 }
 
+Rgba shownAt(const Document &document, int x, int y)
+{
+    return composite(document, {.left = x, .top = y, .right = x + 1, .bottom = y + 1}).pixel(0, 0);
+}
+
 RgbaImage flattened(const Document &document)
 {
     return composite(

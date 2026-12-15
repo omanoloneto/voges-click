@@ -22,6 +22,10 @@ class ImageFileWriter final : public application::PictureWriter {
 public:
     [[nodiscard]] std::expected<std::vector<std::uint8_t>, application::WriteFailure> write(
         const domain::Document &document, application::SaveFormat format) const override;
+
+    [[nodiscard]] std::expected<void, application::WriteFailure> writeFile(
+        const domain::Document &document, application::SaveFormat format,
+        const std::filesystem::path &path) const override;
 };
 
 } // namespace click::infrastructure
