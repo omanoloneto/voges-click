@@ -54,6 +54,8 @@ public:
 enum class WriteFailure : std::uint8_t {
     // o codificador do formato recusou a figura
     CouldNotEncode,
+    // o sistema não deixou gravar o arquivo
+    CouldNotWrite,
 };
 
 // Os bytes de um arquivo da figura. Só o PSD guarda as camadas; os outros
@@ -64,6 +66,12 @@ public:
 
     [[nodiscard]] virtual std::expected<std::vector<std::uint8_t>, WriteFailure> write(
         const domain::Document &document, SaveFormat format) const = 0;
+
+    // Grava o arquivo inteiro ou nada: o arquivo que já estava lá só é trocado no fim. Pode
+    // demorar: quem chama não usa a thread da interface.
+    [[nodiscard]] virtual std::expected<void, WriteFailure> writeFile(
+        const domain::Document &document, SaveFormat format,
+        const std::filesystem::path &path) const = 0;
 };
 
 } // namespace click::application

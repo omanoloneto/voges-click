@@ -32,7 +32,15 @@ public:
     // A mesma figura mudou: só os tiles que não são mais os mesmos vão de novo para a GPU.
     void updatePicture(const domain::Document &picture);
 
+    // Falso enquanto a tela ainda mostra uma figura anterior: uma figura
+    // grande vai para a GPU em alguns quadros.
+    [[nodiscard]] bool isUpToDate() const noexcept { return !m_changed; }
+
     [[nodiscard]] double zoom() const noexcept { return m_viewport.zoom(); }
+    // O zoom e o lugar da figura, para voltar a eles quando ela voltar para a frente.
+    [[nodiscard]] const Viewport &viewport() const noexcept { return m_viewport; }
+    // Precisa ser de uma figura do mesmo tamanho da mostrada.
+    void restoreViewport(const Viewport &viewport);
     void stepZoom(int direction);
     void setZoom(double zoom);
     void fitPicture();

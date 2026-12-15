@@ -6,10 +6,12 @@
 #include <QFile>
 #include <QImage>
 #include <QImageWriter>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <vector>
 
 using namespace click::application;
@@ -208,6 +210,28 @@ private Q_SLOTS:
         const auto written = ImageFileWriter().write(picture, SaveFormat::Psd);
         QVERIFY(written.has_value());
         QVERIFY(*written == writePsd(picture));
+    }
+
+    void aSavedFileHoldsTheBytesOfItsFormat()
+    {
+        const QTemporaryDir folder;
+        const Document picture = flat(imageOf(1, 1, {255, 0, 0, 255}));
+        const std::filesystem::path path((folder.path() + u"/picture.png"_s).toStdU16String());
+        QVERIFY(ImageFileWriter().writeFile(picture, SaveFormat::Png, path).has_value());
+        const auto read = ImageFileReader().readFile(path);
+        QVERIFY(read.has_value());
+        QCOMPARE(pixelsOf(*read), (Bytes {255, 0, 0, 255}));
+    }
+
+    void aFileThatCannotBeWrittenIsReportedAndLeftAsItWas()
+    {
+        const QTemporaryDir folder;
+        const Document picture = flat(imageOf(1, 1, {255, 0, 0, 255}));
+        const std::filesystem::path path(
+            (folder.path() + u"/missing/picture.png"_s).toStdU16String());
+        QCOMPARE(ImageFileWriter().writeFile(picture, SaveFormat::Png, path).error(),
+            WriteFailure::CouldNotWrite);
+        QVERIFY(!std::filesystem::exists(path));
     }
 };
 

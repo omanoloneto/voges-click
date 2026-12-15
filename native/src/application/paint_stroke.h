@@ -16,10 +16,11 @@ namespace click::application {
 // da figura, e a camada cresce até cobrir a figura toda.
 class PaintStroke {
 public:
-    // history e workers precisam viver mais que o traço. start em pixels da figura.
-    // A área de cada movimento é pintada tile a tile, pelas workers.
-    PaintStroke(
-        PictureHistory &history, Workers &workers, const domain::Pen &pen, domain::Point start);
+    // history e workers precisam viver mais que o traço. start em pixels da figura;
+    // pressure de 0 a 1, e o mouse dá 1. A área de cada movimento é pintada
+    // tile a tile, pelas workers.
+    PaintStroke(PictureHistory &history, Workers &workers, const domain::Pen &pen,
+        domain::Point start, double pressure = 1);
 
     // Falso quando a camada ativa está escondida: nada é pintado.
     [[nodiscard]] bool paints() const noexcept { return m_stroke.has_value(); }
@@ -28,7 +29,7 @@ public:
     [[nodiscard]] std::optional<domain::PixelRect> started() const noexcept { return m_started; }
 
     // Leva o traço até point; devolve a parte da figura que mudou.
-    std::optional<domain::PixelRect> moveTo(domain::Point point);
+    std::optional<domain::PixelRect> moveTo(domain::Point point, double pressure = 1);
 
     [[nodiscard]] const domain::Document &preview() const noexcept { return m_preview; }
 

@@ -132,8 +132,7 @@ std::vector<TiledImage::PlacedTile> TiledImage::placedTiles() const
     for (int row = 0; row < rows(); ++row) {
         for (int column = 0; column < m_columns; ++column) {
             if (const SharedTile &tile = tileAt(column, row); tile != nullptr) {
-                placed.push_back(
-                    {.left = tileLeft(column), .top = tileTop(row), .tile = tile.get()});
+                placed.push_back({.left = tileLeft(column), .top = tileTop(row), .tile = tile});
             }
         }
     }

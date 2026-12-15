@@ -6,6 +6,7 @@
 #include "application/interface_language.h"
 #include "application/language_choice.h"
 #include "application/language_store.h"
+#include "application/tool_settings.h"
 #include "domain/compositor.h"
 #include "infrastructure/thread_pool_workers.h"
 #include "large_picture_builder.h"
@@ -13,6 +14,7 @@
 #include "ui/interface_translator.h"
 #include "ui/main_window.h"
 #include "ui/picture_editor.h"
+#include "ui/prompts.h"
 
 #include <QApplication>
 #include <QElapsedTimer>
@@ -23,6 +25,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <exception>
@@ -66,6 +69,77 @@ public:
     }
 };
 
+// O benchmark não grava nem pergunta nada: ao fechar, a figura pintada vai embora.
+class NoPictureWriter final : public application::PictureWriter {
+public:
+    [[nodiscard]] std::expected<std::vector<std::uint8_t>, application::WriteFailure> write(
+        const domain::Document &document, application::SaveFormat format) const override
+    {
+        static_cast<void>(document);
+        static_cast<void>(format);
+        return std::unexpected(application::WriteFailure::CouldNotEncode);
+    }
+
+    [[nodiscard]] std::expected<void, application::WriteFailure> writeFile(
+        const domain::Document &document, application::SaveFormat format,
+        const std::filesystem::path &path) const override
+    {
+        static_cast<void>(document);
+        static_cast<void>(format);
+        static_cast<void>(path);
+        return std::unexpected(application::WriteFailure::CouldNotWrite);
+    }
+};
+
+class NoPrompts final : public ui::Prompts {
+public:
+    [[nodiscard]] ui::UnsavedChoice askToSave(QWidget *parent, const QString &name) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(name);
+        return ui::UnsavedChoice::Discard;
+    }
+
+    [[nodiscard]] std::optional<ui::ChosenFile> chooseSaveFile(
+        QWidget *parent, const QString &suggestedName, application::SaveFormat format) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(suggestedName);
+        static_cast<void>(format);
+        return std::nullopt;
+    }
+
+    void warn(QWidget *parent, const QString &title, const QString &message) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(title);
+        static_cast<void>(message);
+    }
+
+    [[nodiscard]] std::optional<domain::Rgba> askColor(
+        QWidget *parent, domain::Rgba initial) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(initial);
+        return std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<QSize> askPictureSize(QWidget *parent, QSize initial) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(initial);
+        return std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<QString> askLayerName(
+        QWidget *parent, const QString &current) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(current);
+        return std::nullopt;
+    }
+};
+
 // A memória do processo, em MB. No macOS, o phys_footprint, que conta também
 // a memória da placa de vídeo, como as medidas do 1.x; nos outros, zero.
 long footprintMegabytes()
@@ -106,6 +180,14 @@ public:
             while (m_frames.size() == seen && timeout.isActive()) {
                 loop.exec();
             }
+        }
+    }
+
+    // Espera a tela mostrar a figura de agora.
+    void settle()
+    {
+        while (!m_canvas.isUpToDate()) {
+            frame();
         }
     }
 
@@ -203,37 +285,39 @@ void strokes(Bench &bench, const std::string &at, double span, int background, i
     struct Kind {
         std::string name;
         int layer;
-        domain::PenKind kind;
+        application::Tool tool;
         double size;
         double hardness;
     };
     const std::vector<Kind> kinds {
         {.name = "brush 40 px soft, small layer",
             .layer = small,
-            .kind = domain::PenKind::Brush,
+            .tool = application::Tool::Brush,
             .size = 40,
             .hardness = 0},
         {.name = "brush 400 px soft, large layer",
             .layer = large,
-            .kind = domain::PenKind::Brush,
+            .tool = application::Tool::Brush,
             .size = 400,
             .hardness = 0},
         {.name = "pencil 12 px, background",
             .layer = background,
-            .kind = domain::PenKind::Pencil,
+            .tool = application::Tool::Pencil,
             .size = 12,
             .hardness = 1},
         {.name = "eraser 80 px hard, background",
             .layer = background,
-            .kind = domain::PenKind::Eraser,
+            .tool = application::Tool::Eraser,
             .size = 80,
             .hardness = 1},
     };
     for (const Kind &kind : kinds) {
         bench.editor().setActiveLayer(kind.layer);
-        bench.editor().setTool(kind.kind);
-        bench.editor().setSize(kind.size);
-        bench.editor().setHardness(kind.hardness);
+        bench.editor().changeTools([&kind](application::ToolSettings &tools) {
+            tools.setTool(kind.tool);
+            tools.setSize(kind.size);
+            tools.setHardness(kind.hardness);
+        });
         bench.step(at + " " + kind.name + ": stroke", [&] { bench.stroke(middle, span, 60); });
         bench.step(at + " " + kind.name + ": commit", [&] {
             bench.release(middle);
@@ -278,6 +362,7 @@ void check(Bench &bench, const domain::Document &picture, QPointF center)
     const QPointF middle(bench.canvas().width() / 2.0, bench.canvas().height() / 2.0);
     bench.centerOn(QPointF(std::floor(center.x()) + middle.x() - std::floor(middle.x()),
         std::floor(center.y()) + middle.y() - std::floor(middle.y())));
+    bench.settle();
     bench.frame(3);
     const QImage shown = bench.canvas().grabFramebuffer().convertToFormat(QImage::Format_RGBA8888);
     const double ratio = shown.width() / static_cast<double>(bench.canvas().width());
@@ -341,8 +426,15 @@ int run(int argc, char **argv)
     application::LanguageChoice languages(store, {"en"});
     ui::InterfaceTranslator translator;
     const NoPictureReader reader;
+    const NoPictureWriter writer;
     infrastructure::ThreadPoolWorkers workers;
-    ui::MainWindow window(languages, translator, reader, workers);
+    NoPrompts prompts;
+    ui::MainWindow window({.languages = languages,
+        .translator = translator,
+        .reader = reader,
+        .writer = writer,
+        .workers = workers,
+        .prompts = prompts});
     window.resize(1280, 860);
     window.show();
     window.raise();
@@ -359,8 +451,8 @@ int run(int argc, char **argv)
         window.height(), window.devicePixelRatio(), picture.layers().size(), groups.size())
             .c_str());
     bench.step("open the picture", [&] {
-        bench.editor().open(picture);
-        bench.frame(3);
+        window.openPicture(picture);
+        bench.settle();
     });
     bench.centerOn(middle);
     const double fit = bench.canvas().zoom();
