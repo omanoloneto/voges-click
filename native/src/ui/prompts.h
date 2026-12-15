@@ -32,6 +32,12 @@ struct TextRequest {
     bool bold = false;
 };
 
+struct ResizeRequest {
+    QSize size;
+    // falso: só a folha muda de tamanho, e o desenho fica como está
+    bool stretch = true;
+};
+
 // O que a janela pergunta ou avisa a quem usa, em diálogos do sistema.
 class Prompts {
 public:
@@ -47,6 +53,9 @@ public:
         QWidget *parent, domain::Rgba initial) = 0;
     // O tamanho de uma figura nova, começando em initial; vazio quando a pessoa desistiu.
     [[nodiscard]] virtual std::optional<QSize> askPictureSize(QWidget *parent, QSize initial) = 0;
+    // O tamanho novo da figura, começando em current; vazio quando a pessoa desistiu.
+    [[nodiscard]] virtual std::optional<ResizeRequest> askResize(
+        QWidget *parent, QSize current) = 0;
     // O texto a escrever na figura; vazio quando a pessoa desistiu.
     [[nodiscard]] virtual std::optional<TextRequest> askText(QWidget *parent) = 0;
     // O nome novo de uma camada; vazio quando a pessoa desistiu.

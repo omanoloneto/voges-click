@@ -43,6 +43,10 @@ void draw(QPainter &painter, application::Tool tool, const QColor &ink)
         }
         break;
     }
+    case Tool::Crop:
+        painter.drawPolyline(QPolygonF {{7, 3}, {7, 17}, {21, 17}});
+        painter.drawPolyline(QPolygonF {{3, 7}, {17, 7}, {17, 21}});
+        break;
     case Tool::Marquee:
         dashed(painter, ink);
         painter.drawRect(QRectF(4, 5, 16, 14));

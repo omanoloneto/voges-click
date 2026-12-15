@@ -55,7 +55,8 @@ void SelectionOverlay::selectionChanged()
     const domain::Selection *selection = m_editor.selection();
     m_outline =
         selection == nullptr ? std::vector<domain::Selection::Segment> {} : selection->outline();
-    const bool shown = !m_outline.empty() || !m_editor.selectionDrag().empty();
+    const bool shown =
+        !m_outline.empty() || !m_editor.selectionDrag().empty() || m_editor.cropBox().has_value();
     if (shown && !m_march->isActive()) {
         m_march->start();
     } else if (!shown) {
@@ -94,10 +95,39 @@ void SelectionOverlay::paintEvent(QPaintEvent * /*event*/)
             }
         }
     }
+    QPainter painter(this);
+    if (const auto &crop = m_editor.cropBox(); crop.has_value()) {
+        // o que o corte tira fica escuro
+        const QRectF box = QRectF(
+            toView({.x = static_cast<double>(crop->left), .y = static_cast<double>(crop->top)}),
+            toView(
+                {.x = static_cast<double>(crop->right), .y = static_cast<double>(crop->bottom)}));
+        QPainterPath outside;
+        outside.addRect(QRectF(rect()));
+        outside.addRect(box);
+        painter.fillPath(outside, QColor(0, 0, 0, 110));
+        path.addRect(box);
+    }
+    if (const domain::FreeTransform *transform = m_editor.transform(); transform != nullptr) {
+        // a caixa girada e os oito quadradinhos que esticam
+        QPolygonF box;
+        for (const domain::Point &corner : transform->corners()) {
+            box << toView(corner);
+        }
+        painter.setPen(QPen(QColor(0, 120, 215), 1.5));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPolygon(box);
+        constexpr double half = 4;
+        painter.setBrush(Qt::white);
+        for (const domain::TransformHandle handle : domain::transformHandles) {
+            const QPointF at = toView(transform->pointOf(handle));
+            painter.drawRect(QRectF(at.x() - half, at.y() - half, half * 2, half * 2));
+        }
+        painter.setBrush(Qt::NoBrush);
+    }
     if (path.isEmpty()) {
         return;
     }
-    QPainter painter(this);
     painter.setPen(QPen(Qt::white, 1));
     painter.drawPath(path);
     QPen dashes(Qt::black, 1, Qt::CustomDashLine);

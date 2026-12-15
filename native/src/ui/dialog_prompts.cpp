@@ -18,6 +18,8 @@
 #include <QSpinBox>
 #include <QStringList>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 using namespace Qt::StringLiterals;
@@ -115,6 +117,58 @@ std::optional<ChosenFile> DialogPrompts::chooseSaveFile(
 void DialogPrompts::warn(QWidget *parent, const QString &title, const QString &message)
 {
     QMessageBox::warning(parent, title, message);
+}
+
+std::optional<ResizeRequest> DialogPrompts::askResize(QWidget *parent, QSize current)
+{
+    QDialog dialog(parent);
+    dialog.setWindowTitle(QCoreApplication::translate("Prompts", "Resize picture"));
+    const auto side = [&dialog](int value) {
+        auto *box = new QSpinBox(&dialog);
+        box->setRange(1, domain::maxPictureSide);
+        box->setValue(value);
+        box->setSuffix(u" px"_s);
+        return box;
+    };
+    QSpinBox *width = side(current.width());
+    QSpinBox *height = side(current.height());
+    auto *proportions =
+        new QCheckBox(QCoreApplication::translate("Prompts", "Keep proportions"), &dialog);
+    proportions->setChecked(true);
+    auto *stretch =
+        new QCheckBox(QCoreApplication::translate("Prompts", "Stretch the drawing"), &dialog);
+    stretch->setChecked(true);
+    stretch->setToolTip(QCoreApplication::translate(
+        "Prompts", "Off: only the canvas grows or shrinks, and the drawing stays the same size."));
+    // um lado puxa o outro quando as proporções ficam
+    bool following = false;
+    const auto follow = [&](QSpinBox *changed, QSpinBox *other, double ratio) {
+        if (following || !proportions->isChecked()) {
+            return;
+        }
+        following = true;
+        other->setValue(std::max(1, static_cast<int>(std::lround(changed->value() * ratio))));
+        following = false;
+    };
+    const double tall = static_cast<double>(current.height()) / current.width();
+    QObject::connect(
+        width, &QSpinBox::valueChanged, &dialog, [&, tall] { follow(width, height, tall); });
+    QObject::connect(
+        height, &QSpinBox::valueChanged, &dialog, [&, tall] { follow(height, width, 1 / tall); });
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    auto *form = new QFormLayout(&dialog);
+    form->addRow(QCoreApplication::translate("Prompts", "Width:"), width);
+    form->addRow(QCoreApplication::translate("Prompts", "Height:"), height);
+    form->addRow(proportions);
+    form->addRow(stretch);
+    form->addRow(buttons);
+    if (dialog.exec() != QDialog::Accepted) {
+        return std::nullopt;
+    }
+    return ResizeRequest {
+        .size = QSize(width->value(), height->value()), .stretch = stretch->isChecked()};
 }
 
 std::optional<TextRequest> DialogPrompts::askText(QWidget *parent)

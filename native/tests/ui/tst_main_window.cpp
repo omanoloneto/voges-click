@@ -1012,6 +1012,121 @@ private Q_SLOTS:
         QCOMPARE(window.editor().history().activeLayer().offsetY, 10);
     }
 
+    void theCropToolCutsWithEnterAndLetsGoWithEscape()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        window.findChild<QAction *>(u"toolKey_C"_s)->trigger();
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        const auto drag = [&canvas, middle] {
+            QTest::mousePress(&canvas, Qt::LeftButton, {}, middle);
+            QTest::mouseMove(&canvas, middle + QPoint(100, 60));
+            QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(100, 60));
+        };
+        drag();
+        QVERIFY(window.editor().cropBox().has_value());
+        QTest::keyClick(&canvas, Qt::Key_Escape);
+        QVERIFY(!window.editor().cropBox().has_value());
+        QCOMPARE(window.editor().picture().width(), 1920);
+
+        drag();
+        QTest::keyClick(&canvas, Qt::Key_Return);
+        QVERIFY(std::abs(window.editor().picture().width() - 100) <= 1);
+        QVERIFY(std::abs(window.editor().picture().height() - 60) <= 1);
+        QVERIFY(!window.editor().cropBox().has_value());
+    }
+
+    void resizeAsksTheSizeAndStretches()
+    {
+        World world;
+        world.prompts.resizeAnswer = ResizeRequest {.size = QSize(960, 540), .stretch = true};
+        const MainWindow window(world.services());
+        action(window, u"resizeAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().width(), 960);
+        QCOMPARE(window.editor().picture().layers().front().pixels.width(), 960);
+    }
+
+    void rotatingAndFlippingTurnThePicture()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"rotateRightAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().width(), 1080);
+        action(window, u"rotateLeftAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().width(), 1920);
+        action(window, u"flipHorizontalAction"_s)->trigger();
+        action(window, u"flipVerticalAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().height(), 1080);
+        QVERIFY(action(window, u"undoAction"_s)->isEnabled());
+    }
+
+    void freeTransformMovesWhatWasLiftedAndEnterAppliesIt()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        selectBox(window, {.left = 900, .top = 500, .right = 1000, .bottom = 600});
+        action(window, u"transformAction"_s)->trigger();
+        QVERIFY(window.editor().transform() != nullptr);
+
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        // de dentro da caixa, arrastar move
+        QTest::mousePress(&canvas, Qt::LeftButton, {}, middle);
+        QTest::mouseMove(&canvas, middle + QPoint(200, 0));
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(200, 0));
+        QTest::keyClick(&canvas, Qt::Key_Return);
+
+        QCOMPARE(window.editor().transform(), nullptr);
+        const auto &pixels = window.editor().picture().layers().front().pixels;
+        QCOMPARE(pixels.pixel(950, 550), Rgba {});
+        QCOMPARE(pixels.pixel(1150, 550), white);
+        // a seleção foi junto
+        QVERIFY(std::abs(window.editor().selection()->bounds().left - 1100) <= 1);
+        action(window, u"undoAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(950, 550), white);
+    }
+
+    void escapeGivesUpTheTransformAndThenTheSelection()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        selectBox(window, {.left = 0, .top = 0, .right = 10, .bottom = 10});
+        action(window, u"transformAction"_s)->trigger();
+        QTest::keyClick(&window.canvas(), Qt::Key_Right, Qt::ShiftModifier);
+        QTest::keyClick(&window.canvas(), Qt::Key_Escape);
+        QCOMPARE(window.editor().transform(), nullptr);
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
+        QVERIFY(window.editor().selection() != nullptr);
+        QTest::keyClick(&window.canvas(), Qt::Key_Escape);
+        QCOMPARE(window.editor().selection(), nullptr);
+    }
+
+    void changingTheToolAppliesTheTransform()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        selectBox(window, {.left = 0, .top = 0, .right = 10, .bottom = 10});
+        action(window, u"transformAction"_s)->trigger();
+        QTest::keyClick(&window.canvas(), Qt::Key_Right, Qt::ShiftModifier);
+        action(window, u"pencilAction"_s)->trigger();
+        QCOMPARE(window.editor().transform(), nullptr);
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(15, 5), white);
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(2, 5), Rgba {});
+    }
+
 private:
     static QMenu *menu(const MainWindow &window, const QString &name)
     {

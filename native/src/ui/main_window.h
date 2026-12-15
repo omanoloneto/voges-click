@@ -143,6 +143,7 @@ private:
     const application::PictureWriter &m_writer;
     const application::TextRenderer &m_text;
     application::ImageClipboard &m_clipboard;
+    application::Workers &m_workers;
     // a última cópia deste app: colada, volta para o lugar de onde saiu, como no 1.x
     struct Copied {
         std::uint64_t mark = 0;
@@ -232,10 +233,17 @@ private:
     QAction *m_fillForegroundAction = nullptr;
     QAction *m_fillBackgroundAction = nullptr;
     QAction *m_copyAction = nullptr;
+    QAction *m_transformAction = nullptr;
     QAction *m_cutAction = nullptr;
     QAction *m_pasteAction = nullptr;
     QMenu *m_imageMenu = nullptr;
     QAction *m_cropToSelectionAction = nullptr;
+    QAction *m_resizeAction = nullptr;
+    QAction *m_rotateLeftAction = nullptr;
+    QAction *m_rotateRightAction = nullptr;
+    QAction *m_flipHorizontalAction = nullptr;
+    QAction *m_flipVerticalAction = nullptr;
+    QAction *m_cropAction = nullptr;
     std::vector<std::pair<QAction *, application::Tool>> m_toolActions;
     QAction *m_swapColorsAction = nullptr;
     QAction *m_resetColorsAction = nullptr;

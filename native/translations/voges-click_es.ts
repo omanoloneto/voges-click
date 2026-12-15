@@ -16,6 +16,22 @@
         <translation>Guardar imagen</translation>
     </message>
     <message>
+        <source>Resize picture</source>
+        <translation>Cambiar tamaño de la imagen</translation>
+    </message>
+    <message>
+        <source>Keep proportions</source>
+        <translation>Mantener las proporciones</translation>
+    </message>
+    <message>
+        <source>Stretch the drawing</source>
+        <translation>Estirar el dibujo</translation>
+    </message>
+    <message>
+        <source>Off: only the canvas grows or shrinks, and the drawing stays the same size.</source>
+        <translation>Desactivado: solo el lienzo crece o se reduce, y el dibujo queda del mismo tamaño.</translation>
+    </message>
+    <message>
         <source>Text</source>
         <translation>Texto</translation>
     </message>
@@ -373,6 +389,10 @@
         <translation>Cor&amp;tar</translation>
     </message>
     <message>
+        <source>Free trans&amp;form</source>
+        <translation>Trans&amp;formación libre</translation>
+    </message>
+    <message>
         <source>&amp;Copy</source>
         <translation>&amp;Copiar</translation>
     </message>
@@ -387,6 +407,30 @@
     <message>
         <source>&amp;Crop to selection</source>
         <translation>&amp;Recortar a la selección</translation>
+    </message>
+    <message>
+        <source>&amp;Resize…</source>
+        <translation>&amp;Cambiar tamaño…</translation>
+    </message>
+    <message>
+        <source>Rotate &amp;left</source>
+        <translation>Girar a la &amp;izquierda</translation>
+    </message>
+    <message>
+        <source>Rotate r&amp;ight</source>
+        <translation>Girar a la &amp;derecha</translation>
+    </message>
+    <message>
+        <source>Flip &amp;horizontally</source>
+        <translation>Voltear &amp;horizontalmente</translation>
+    </message>
+    <message>
+        <source>Flip &amp;vertically</source>
+        <translation>Voltear &amp;verticalmente</translation>
+    </message>
+    <message>
+        <source>Crop</source>
+        <translation>Recortar</translation>
     </message>
     <message>
         <source>S&amp;wap colors</source>
