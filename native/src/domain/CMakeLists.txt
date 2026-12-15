@@ -11,6 +11,8 @@ add_library(click_domain STATIC
     flood_fill.h
     document.cpp
     document.h
+    document_difference.cpp
+    document_difference.h
     free_transform.cpp
     free_transform.h
     geometry.h

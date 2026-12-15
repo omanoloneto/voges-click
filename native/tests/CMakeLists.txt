@@ -55,6 +55,14 @@ click_add_test(tst_pen_stroke
     SOURCES domain/tst_pen_stroke.cpp
     LIBRARIES click_domain)
 
+click_add_test(tst_document_difference
+    SOURCES domain/tst_document_difference.cpp
+    LIBRARIES click_domain)
+
+click_add_test(tst_paint_stroke
+    SOURCES application/tst_paint_stroke.cpp
+    LIBRARIES click_application)
+
 click_add_test(tst_interface_language
     SOURCES application/tst_interface_language.cpp
     LIBRARIES click_application)
