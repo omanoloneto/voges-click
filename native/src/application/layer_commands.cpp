@@ -199,4 +199,21 @@ bool setActiveLayerBlend(PictureHistory &history, domain::BlendMode blend)
     return true;
 }
 
+domain::Document withActiveLayerMoved(const PictureHistory &history, int dx, int dy)
+{
+    Layer layer = history.activeLayer();
+    layer.offsetX += dx;
+    layer.offsetY += dy;
+    return history.picture().replacing(layer);
+}
+
+bool moveActiveLayerBy(PictureHistory &history, int dx, int dy)
+{
+    if (dx == 0 && dy == 0) {
+        return false;
+    }
+    history.commit(withActiveLayerMoved(history, dx, dy));
+    return true;
+}
+
 } // namespace click::application

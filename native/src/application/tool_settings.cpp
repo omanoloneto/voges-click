@@ -26,6 +26,7 @@ struct Letter {
 
 // na ordem em que se revezam
 constexpr std::array letters {
+    Letter {.key = 'V', .tool = Tool::Move},
     Letter {.key = 'M', .tool = Tool::Marquee},
     Letter {.key = 'M', .tool = Tool::EllipseMarquee},
     Letter {.key = 'L', .tool = Tool::Lasso},
@@ -163,6 +164,7 @@ std::optional<domain::Pen> ToolSettings::pen() const noexcept
     case Tool::Marquee:
     case Tool::EllipseMarquee:
     case Tool::Lasso:
+    case Tool::Move:
     case Tool::Hand:
     case Tool::Zoom:
         return std::nullopt;

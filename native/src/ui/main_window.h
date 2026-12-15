@@ -220,6 +220,7 @@ private:
     QAction *m_marqueeAction = nullptr;
     QAction *m_ellipseMarqueeAction = nullptr;
     QAction *m_lassoAction = nullptr;
+    QAction *m_moveAction = nullptr;
     QAction *m_handAction = nullptr;
     QAction *m_zoomToolAction = nullptr;
     QToolBar *m_toolBar = nullptr;

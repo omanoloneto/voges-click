@@ -64,6 +64,8 @@ Q_SIGNALS:
     void zoomChanged(double zoom);
     // o zoom ou o lugar da figura mudou
     void viewChanged();
+    // uma seta, em pixels da figura: 1, ou 10 com Shift
+    void nudgeRequested(int dx, int dy);
     // um quadro foi para a tela
     void frameShown();
 

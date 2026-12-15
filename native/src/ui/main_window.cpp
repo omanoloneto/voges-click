@@ -349,11 +349,12 @@ void MainWindow::buildEditMenus()
     m_marqueeAction = tool(u"marqueeAction"_s, application::Tool::Marquee);
     m_ellipseMarqueeAction = tool(u"ellipseMarqueeAction"_s, application::Tool::EllipseMarquee);
     m_lassoAction = tool(u"lassoAction"_s, application::Tool::Lasso);
+    m_moveAction = tool(u"moveAction"_s, application::Tool::Move);
     m_handAction = tool(u"handAction"_s, application::Tool::Hand);
     m_zoomToolAction = tool(u"zoomToolAction"_s, application::Tool::Zoom);
     buildToolBar();
     // a letra escolhe a ferramenta, e as que dividem a letra se revezam, com ou sem Shift
-    for (const char letter : {'M', 'L', 'I', 'B', 'E', 'G', 'U', 'T', 'H', 'Z'}) {
+    for (const char letter : {'V', 'M', 'L', 'I', 'B', 'E', 'G', 'U', 'T', 'H', 'Z'}) {
         auto *key = new QAction(this);
         key->setObjectName(u"toolKey_"_s + QChar::fromLatin1(letter));
         const auto code = static_cast<Qt::Key>(Qt::Key_A + (letter - 'A'));
@@ -449,6 +450,9 @@ void MainWindow::showTool(application::Tool tool)
         break;
     case Tool::Text:
         m_canvas->setRestingCursor(Qt::IBeamCursor);
+        break;
+    case Tool::Move:
+        m_canvas->setRestingCursor(Qt::SizeAllCursor);
         break;
     case Tool::Fill:
     case Tool::Picker:
@@ -722,6 +726,7 @@ void MainWindow::retranslate()
     m_marqueeAction->setText(tr("Rectangular selection"));
     m_ellipseMarqueeAction->setText(tr("Elliptical selection"));
     m_lassoAction->setText(tr("Lasso"));
+    m_moveAction->setText(tr("Move"));
     m_handAction->setText(tr("Hand"));
     m_zoomToolAction->setText(tr("Zoom"));
     m_toolBar->setWindowTitle(tr("Tools"));

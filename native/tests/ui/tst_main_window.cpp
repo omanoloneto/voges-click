@@ -975,6 +975,43 @@ private Q_SLOTS:
         QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
     }
 
+    void theMoveToolDragsTheActiveLayer()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        window.findChild<QAction *>(u"toolKey_V"_s)->trigger();
+        QCOMPARE(window.editor().tools().tool(), Tool::Move);
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mousePress(&canvas, Qt::LeftButton, {}, middle);
+        QTest::mouseMove(&canvas, middle + QPoint(30, 12));
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(30, 12));
+        QCOMPARE(window.editor().history().activeLayer().offsetX, 30);
+        QCOMPARE(window.editor().history().activeLayer().offsetY, 12);
+        action(window, u"undoAction"_s)->trigger();
+        QCOMPARE(window.editor().history().activeLayer().offsetX, 0);
+    }
+
+    void arrowsNudgeTheLayerOnlyWithTheMoveTool()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        CanvasView &canvas = window.canvas();
+        QTest::keyClick(&canvas, Qt::Key_Right);
+        QCOMPARE(window.editor().history().activeLayer().offsetX, 0);
+        window.findChild<QAction *>(u"toolKey_V"_s)->trigger();
+        QTest::keyClick(&canvas, Qt::Key_Right);
+        QTest::keyClick(&canvas, Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(window.editor().history().activeLayer().offsetX, 1);
+        QCOMPARE(window.editor().history().activeLayer().offsetY, 10);
+    }
+
 private:
     static QMenu *menu(const MainWindow &window, const QString &name)
     {

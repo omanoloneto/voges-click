@@ -27,6 +27,8 @@ enum class Tool : std::uint8_t {
     Marquee,
     EllipseMarquee,
     Lasso,
+    // arrastar a camada ativa
+    Move,
     // arrastar a figura pela vista e mudar o zoom com cliques
     Hand,
     Zoom,
@@ -34,6 +36,7 @@ enum class Tool : std::uint8_t {
 
 // As ferramentas na ordem da barra, a do 1.x.
 inline constexpr std::array toolOrder {
+    Tool::Move,
     Tool::Marquee,
     Tool::EllipseMarquee,
     Tool::Lasso,

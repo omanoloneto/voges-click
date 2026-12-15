@@ -9,6 +9,7 @@
 
 #include <QFutureWatcher>
 #include <QObject>
+#include <QPoint>
 #include <QPointF>
 
 #include <cstdint>
@@ -56,6 +57,8 @@ public:
     void deleteSelection();
     // Alt+Delete e Ctrl+Delete: a seleção, ou a camada inteira, coberta por uma das duas cores.
     void fillSelection(bool background);
+    // As setas com a ferramenta de mover: a camada ativa anda em pixels inteiros.
+    void nudge(int dx, int dy);
 
     // Id que não é de nenhuma camada é ignorado.
     void setActiveLayer(int id);
@@ -99,6 +102,8 @@ private:
     // Os movimentos chegam mais rápido que um degradê grande se pinta: vale só o último.
     void drawPendingMark();
     void startSelecting(QPointF at);
+    // O quanto a camada andou desde o começo da arrastada; com Shift, só no eixo maior.
+    [[nodiscard]] QPoint moveShift(QPointF at) const;
     // O ponto dentro da figura.
     [[nodiscard]] domain::Point clamped(QPointF at) const;
     void dragSelection(QPointF at);
@@ -122,6 +127,8 @@ private:
     enum class Combine : std::uint8_t { Replace, Add, Subtract };
     Combine m_combine = Combine::Replace;
     bool m_selecting = false;
+    std::optional<QPointF> m_moveStart;
+    QPoint m_moved;
     // a seleção que o traço em andamento respeita, viva até ele acabar
     std::shared_ptr<const domain::Selection> m_paintInside;
     application::ToolSettings m_tools;

@@ -38,6 +38,7 @@ PictureEditor::PictureEditor(CanvasView &canvas, application::Workers &workers,
     connect(&m_canvas, &CanvasView::penPressed, this, &PictureEditor::press);
     connect(&m_canvas, &CanvasView::penMoved, this, &PictureEditor::move);
     connect(&m_canvas, &CanvasView::penReleased, this, &PictureEditor::release);
+    connect(&m_canvas, &CanvasView::nudgeRequested, this, &PictureEditor::nudge);
     m_canvas.showPicture(m_history->picture());
 }
 
@@ -188,6 +189,11 @@ void PictureEditor::press(QPointF at, qreal pressure)
     const application::Tool tool = m_tools.tool();
     if (application::selects(tool)) {
         startSelecting(at);
+        return;
+    }
+    if (tool == application::Tool::Move) {
+        m_moveStart = at;
+        m_moved = {};
         return;
     }
     // Alt + clique pega a cor enquanto se pinta, como no 1.x
@@ -413,8 +419,40 @@ void PictureEditor::endSelecting()
         rest.has_value() ? std::make_shared<const domain::Selection>(std::move(*rest)) : nullptr);
 }
 
+QPoint PictureEditor::moveShift(QPointF at) const
+{
+    QPointF shift = at - m_moveStart.value_or(at);
+    if (QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier)) {
+        if (std::abs(shift.x()) > std::abs(shift.y())) {
+            shift.setY(0);
+        } else {
+            shift.setX(0);
+        }
+    }
+    return {static_cast<int>(std::lround(shift.x())), static_cast<int>(std::lround(shift.y()))};
+}
+
+void PictureEditor::nudge(int dx, int dy)
+{
+    if (m_tools.tool() != application::Tool::Move) {
+        return;
+    }
+    apply([dx, dy](application::PictureHistory &history) {
+        return application::moveActiveLayerBy(history, dx, dy);
+    });
+}
+
 void PictureEditor::move(QPointF at, qreal pressure)
 {
+    if (m_moveStart.has_value()) {
+        const QPoint shift = moveShift(at);
+        if (shift != m_moved) {
+            m_moved = shift;
+            m_canvas.updatePicture(
+                application::withActiveLayerMoved(*m_history, shift.x(), shift.y()));
+        }
+        return;
+    }
     if (m_selecting) {
         dragSelection(at);
         return;
@@ -436,6 +474,15 @@ void PictureEditor::move(QPointF at, qreal pressure)
 
 void PictureEditor::release()
 {
+    if (m_moveStart.has_value()) {
+        m_moveStart.reset();
+        const QPoint shift = std::exchange(m_moved, {});
+        if (!application::moveActiveLayerBy(*m_history, shift.x(), shift.y())) {
+            return;
+        }
+        showChange();
+        return;
+    }
     if (m_selecting) {
         endSelecting();
         return;
@@ -467,6 +514,11 @@ void PictureEditor::release()
 void PictureEditor::cancelStroke()
 {
     m_pendingMark.reset();
+    if (m_moveStart.has_value()) {
+        m_moveStart.reset();
+        m_moved = {};
+        m_canvas.updatePicture(m_history->picture());
+    }
     if (m_selecting) {
         m_selecting = false;
         m_selectionDrag.clear();
