@@ -27,6 +27,8 @@ enum class Tool : std::uint8_t {
     Marquee,
     EllipseMarquee,
     Lasso,
+    // a caixa do corte da figura
+    Crop,
     // arrastar a camada ativa
     Move,
     // arrastar a figura pela vista e mudar o zoom com cliques
@@ -40,6 +42,7 @@ inline constexpr std::array toolOrder {
     Tool::Marquee,
     Tool::EllipseMarquee,
     Tool::Lasso,
+    Tool::Crop,
     Tool::Picker,
     Tool::Brush,
     Tool::Pencil,

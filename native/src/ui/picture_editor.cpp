@@ -39,6 +39,8 @@ PictureEditor::PictureEditor(CanvasView &canvas, application::Workers &workers,
     connect(&m_canvas, &CanvasView::penMoved, this, &PictureEditor::move);
     connect(&m_canvas, &CanvasView::penReleased, this, &PictureEditor::release);
     connect(&m_canvas, &CanvasView::nudgeRequested, this, &PictureEditor::nudge);
+    connect(&m_canvas, &CanvasView::confirmRequested, this, &PictureEditor::confirm);
+    connect(&m_canvas, &CanvasView::cancelRequested, this, &PictureEditor::cancel);
     m_canvas.showPicture(m_history->picture());
 }
 
@@ -49,6 +51,7 @@ void PictureEditor::show(application::OpenPicture &picture)
     m_fillingPicture = nullptr;
     m_picture = &picture;
     m_history = &picture.history;
+    m_cropBox.reset();
     m_canvas.showPicture(m_history->picture());
     Q_EMIT historyChanged();
     Q_EMIT selectionChanged();
@@ -144,6 +147,11 @@ void PictureEditor::apply(const std::function<bool(application::PictureHistory &
 void PictureEditor::changeTools(const std::function<void(application::ToolSettings &)> &change)
 {
     change(m_tools);
+    // a caixa de corte só existe com a ferramenta dela
+    if (m_cropBox.has_value() && m_tools.tool() != application::Tool::Crop) {
+        m_cropBox.reset();
+        Q_EMIT selectionChanged();
+    }
     Q_EMIT toolsChanged();
 }
 
@@ -194,6 +202,12 @@ void PictureEditor::press(QPointF at, qreal pressure)
     if (tool == application::Tool::Move) {
         m_moveStart = at;
         m_moved = {};
+        return;
+    }
+    if (tool == application::Tool::Crop) {
+        m_cropStart = clamped(at);
+        m_cropBox.reset();
+        Q_EMIT selectionChanged();
         return;
     }
     // Alt + clique pega a cor enquanto se pinta, como no 1.x
@@ -442,8 +456,41 @@ void PictureEditor::nudge(int dx, int dy)
     });
 }
 
+void PictureEditor::confirm()
+{
+    const std::optional<domain::PixelRect> chosen = std::exchange(m_cropBox, std::nullopt);
+    if (!chosen.has_value()) {
+        return;
+    }
+    const domain::PixelRect box = *chosen;
+    apply(
+        [box](application::PictureHistory &history) { return application::cropTo(history, box); });
+    Q_EMIT selectionChanged();
+}
+
+void PictureEditor::cancel()
+{
+    cancelStroke();
+    if (m_cropBox.has_value()) {
+        m_cropBox.reset();
+        Q_EMIT selectionChanged();
+    }
+}
+
 void PictureEditor::move(QPointF at, qreal pressure)
 {
+    if (m_cropStart.has_value()) {
+        const domain::Point start = *m_cropStart;
+        const domain::Point end = clamped(at);
+        // a caixa cai em pixels inteiros, como no 1.x
+        const domain::PixelRect box {.left = static_cast<int>(std::floor(std::min(start.x, end.x))),
+            .top = static_cast<int>(std::floor(std::min(start.y, end.y))),
+            .right = static_cast<int>(std::ceil(std::max(start.x, end.x))),
+            .bottom = static_cast<int>(std::ceil(std::max(start.y, end.y)))};
+        m_cropBox = box.isEmpty() ? std::nullopt : std::optional {box};
+        Q_EMIT selectionChanged();
+        return;
+    }
     if (m_moveStart.has_value()) {
         const QPoint shift = moveShift(at);
         if (shift != m_moved) {
@@ -474,6 +521,7 @@ void PictureEditor::move(QPointF at, qreal pressure)
 
 void PictureEditor::release()
 {
+    m_cropStart.reset();
     if (m_moveStart.has_value()) {
         m_moveStart.reset();
         const QPoint shift = std::exchange(m_moved, {});

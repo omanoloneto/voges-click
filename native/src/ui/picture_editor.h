@@ -60,6 +60,16 @@ public:
     // As setas com a ferramenta de mover: a camada ativa anda em pixels inteiros.
     void nudge(int dx, int dy);
 
+    // A caixa arrastada com a ferramenta de corte; vazia sem ela.
+    [[nodiscard]] const std::optional<domain::PixelRect> &cropBox() const noexcept
+    {
+        return m_cropBox;
+    }
+    // Enter: corta a figura na caixa.
+    void confirm();
+    // Esc: a caixa de corte some.
+    void cancel();
+
     // Id que não é de nenhuma camada é ignorado.
     void setActiveLayer(int id);
     // Os tiques seguidos de um controle deslizante contam como um passo só do desfazer.
@@ -87,7 +97,7 @@ Q_SIGNALS:
     void toolsChanged();
     // um clique com a ferramenta de texto, em pixels da figura
     void textRequested(QPointF picturePoint);
-    // a seleção ou a arrastada que vai virar seleção mudou
+    // a seleção, a arrastada que vai virar seleção ou a caixa de corte mudou
     void selectionChanged();
 
 private:
@@ -128,6 +138,8 @@ private:
     Combine m_combine = Combine::Replace;
     bool m_selecting = false;
     std::optional<QPointF> m_moveStart;
+    std::optional<domain::Point> m_cropStart;
+    std::optional<domain::PixelRect> m_cropBox;
     QPoint m_moved;
     // a seleção que o traço em andamento respeita, viva até ele acabar
     std::shared_ptr<const domain::Selection> m_paintInside;

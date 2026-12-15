@@ -89,6 +89,10 @@ click_add_test(tst_selection
     SOURCES domain/tst_selection.cpp
     LIBRARIES click_domain)
 
+click_add_test(tst_resampling
+    SOURCES domain/tst_resampling.cpp
+    LIBRARIES click_domain)
+
 click_add_test(tst_marks
     SOURCES domain/tst_marks.cpp
     LIBRARIES click_domain)
@@ -103,6 +107,10 @@ click_add_test(tst_text_layer
 
 click_add_test(tst_selection_commands
     SOURCES application/tst_selection_commands.cpp
+    LIBRARIES click_application)
+
+click_add_test(tst_image_commands
+    SOURCES application/tst_image_commands.cpp
     LIBRARIES click_application)
 
 click_add_test(tst_paint_stroke

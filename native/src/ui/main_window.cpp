@@ -1,5 +1,6 @@
 #include "ui/main_window.h"
 
+#include "application/image_commands.h"
 #include "application/language_choice.h"
 #include "application/layer_commands.h"
 #include "application/save_format.h"
@@ -134,6 +135,7 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     , m_writer(services.writer)
     , m_text(services.text)
     , m_clipboard(services.clipboard)
+    , m_workers(services.workers)
     , m_prompts(services.prompts)
     , m_tabs(new QTabBar(this))
     , m_canvas(new CanvasView(this))
@@ -349,12 +351,13 @@ void MainWindow::buildEditMenus()
     m_marqueeAction = tool(u"marqueeAction"_s, application::Tool::Marquee);
     m_ellipseMarqueeAction = tool(u"ellipseMarqueeAction"_s, application::Tool::EllipseMarquee);
     m_lassoAction = tool(u"lassoAction"_s, application::Tool::Lasso);
+    m_cropAction = tool(u"cropAction"_s, application::Tool::Crop);
     m_moveAction = tool(u"moveAction"_s, application::Tool::Move);
     m_handAction = tool(u"handAction"_s, application::Tool::Hand);
     m_zoomToolAction = tool(u"zoomToolAction"_s, application::Tool::Zoom);
     buildToolBar();
     // a letra escolhe a ferramenta, e as que dividem a letra se revezam, com ou sem Shift
-    for (const char letter : {'V', 'M', 'L', 'I', 'B', 'E', 'G', 'U', 'T', 'H', 'Z'}) {
+    for (const char letter : {'V', 'M', 'L', 'C', 'I', 'B', 'E', 'G', 'U', 'T', 'H', 'Z'}) {
         auto *key = new QAction(this);
         key->setObjectName(u"toolKey_"_s + QChar::fromLatin1(letter));
         const auto code = static_cast<Qt::Key>(Qt::Key_A + (letter - 'A'));
@@ -519,6 +522,34 @@ void MainWindow::buildImageMenu()
 {
     m_imageMenu = menuBar()->addMenu(QString());
     m_imageMenu->setObjectName(u"imageMenu"_s);
+    m_resizeAction =
+        menuAction(m_imageMenu, u"resizeAction"_s, {QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_I)});
+    connect(m_resizeAction, &QAction::triggered, this, [this] {
+        const domain::Document &picture = m_editor->picture();
+        const auto request = m_prompts.askResize(this, QSize(picture.width(), picture.height()));
+        if (!request.has_value()) {
+            return;
+        }
+        m_editor->apply([this, &request](application::PictureHistory &history) {
+            return application::resizePicture(history, m_workers, request->size.width(),
+                request->size.height(), request->stretch);
+        });
+    });
+    m_imageMenu->addSeparator();
+    const auto turn = [this](const QString &name, domain::Turn kind) {
+        QAction *action = menuAction(m_imageMenu, name, {});
+        connect(action, &QAction::triggered, this, [this, kind] {
+            m_editor->apply([this, kind](application::PictureHistory &history) {
+                return application::turnPicture(history, m_workers, kind);
+            });
+        });
+        return action;
+    };
+    m_rotateLeftAction = turn(u"rotateLeftAction"_s, domain::Turn::Left);
+    m_rotateRightAction = turn(u"rotateRightAction"_s, domain::Turn::Right);
+    m_flipHorizontalAction = turn(u"flipHorizontalAction"_s, domain::Turn::FlipHorizontal);
+    m_flipVerticalAction = turn(u"flipVerticalAction"_s, domain::Turn::FlipVertical);
+    m_imageMenu->addSeparator();
     m_cropToSelectionAction = menuAction(m_imageMenu, u"cropToSelectionAction"_s, {});
     m_cropToSelectionAction->setEnabled(false);
     connect(m_cropToSelectionAction, &QAction::triggered, this, [this] {
@@ -747,6 +778,12 @@ void MainWindow::retranslate()
     m_pasteAction->setText(tr("&Paste"));
     m_imageMenu->setTitle(tr("&Image"));
     m_cropToSelectionAction->setText(tr("&Crop to selection"));
+    m_resizeAction->setText(tr("&Resize…"));
+    m_rotateLeftAction->setText(tr("Rotate &left"));
+    m_rotateRightAction->setText(tr("Rotate r&ight"));
+    m_flipHorizontalAction->setText(tr("Flip &horizontally"));
+    m_flipVerticalAction->setText(tr("Flip &vertically"));
+    m_cropAction->setText(tr("Crop"));
     m_swapColorsAction->setText(tr("S&wap colors"));
     m_resetColorsAction->setText(tr("&Default colors"));
     m_layerMenu->setTitle(tr("&Layer"));

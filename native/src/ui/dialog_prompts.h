@@ -13,6 +13,7 @@ public:
     [[nodiscard]] std::optional<domain::Rgba> askColor(
         QWidget *parent, domain::Rgba initial) override;
     [[nodiscard]] std::optional<QSize> askPictureSize(QWidget *parent, QSize initial) override;
+    [[nodiscard]] std::optional<ResizeRequest> askResize(QWidget *parent, QSize current) override;
     [[nodiscard]] std::optional<TextRequest> askText(QWidget *parent) override;
     [[nodiscard]] std::optional<QString> askLayerName(
         QWidget *parent, const QString &current) override;

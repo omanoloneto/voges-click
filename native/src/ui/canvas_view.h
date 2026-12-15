@@ -66,6 +66,9 @@ Q_SIGNALS:
     void viewChanged();
     // uma seta, em pixels da figura: 1, ou 10 com Shift
     void nudgeRequested(int dx, int dy);
+    // Enter aplica o corte ou a transformação, Esc desiste
+    void confirmRequested();
+    void cancelRequested();
     // um quadro foi para a tela
     void frameShown();
 

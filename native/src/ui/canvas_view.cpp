@@ -820,6 +820,13 @@ void CanvasView::keyPressEvent(QKeyEvent *event)
     case Qt::Key_Down:
         Q_EMIT nudgeRequested(0, step);
         return;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        Q_EMIT confirmRequested();
+        return;
+    case Qt::Key_Escape:
+        Q_EMIT cancelRequested();
+        return;
     default:
         break;
     }

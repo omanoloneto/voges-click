@@ -1012,6 +1012,59 @@ private Q_SLOTS:
         QCOMPARE(window.editor().history().activeLayer().offsetY, 10);
     }
 
+    void theCropToolCutsWithEnterAndLetsGoWithEscape()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        window.findChild<QAction *>(u"toolKey_C"_s)->trigger();
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        const auto drag = [&canvas, middle] {
+            QTest::mousePress(&canvas, Qt::LeftButton, {}, middle);
+            QTest::mouseMove(&canvas, middle + QPoint(100, 60));
+            QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(100, 60));
+        };
+        drag();
+        QVERIFY(window.editor().cropBox().has_value());
+        QTest::keyClick(&canvas, Qt::Key_Escape);
+        QVERIFY(!window.editor().cropBox().has_value());
+        QCOMPARE(window.editor().picture().width(), 1920);
+
+        drag();
+        QTest::keyClick(&canvas, Qt::Key_Return);
+        QVERIFY(std::abs(window.editor().picture().width() - 100) <= 1);
+        QVERIFY(std::abs(window.editor().picture().height() - 60) <= 1);
+        QVERIFY(!window.editor().cropBox().has_value());
+    }
+
+    void resizeAsksTheSizeAndStretches()
+    {
+        World world;
+        world.prompts.resizeAnswer = ResizeRequest {.size = QSize(960, 540), .stretch = true};
+        const MainWindow window(world.services());
+        action(window, u"resizeAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().width(), 960);
+        QCOMPARE(window.editor().picture().layers().front().pixels.width(), 960);
+    }
+
+    void rotatingAndFlippingTurnThePicture()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"rotateRightAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().width(), 1080);
+        action(window, u"rotateLeftAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().width(), 1920);
+        action(window, u"flipHorizontalAction"_s)->trigger();
+        action(window, u"flipVerticalAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().height(), 1080);
+        QVERIFY(action(window, u"undoAction"_s)->isEnabled());
+    }
+
 private:
     static QMenu *menu(const MainWindow &window, const QString &name)
     {

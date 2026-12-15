@@ -159,6 +159,14 @@ public:
         return std::nullopt;
     }
 
+    [[nodiscard]] std::optional<ui::ResizeRequest> askResize(
+        QWidget *parent, QSize current) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(current);
+        return std::nullopt;
+    }
+
     [[nodiscard]] std::optional<ui::TextRequest> askText(QWidget *parent) override
     {
         static_cast<void>(parent);

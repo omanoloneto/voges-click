@@ -29,6 +29,8 @@ add_library(click_domain STATIC
     pen_stroke.h
     picture_limits.h
     pixel_rect.h
+    resampling.cpp
+    resampling.h
     rgba_image.cpp
     selection.cpp
     selection.h
