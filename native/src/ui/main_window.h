@@ -5,6 +5,7 @@
 #include "application/picture_file.h"
 #include "application/picture_history.h"
 #include "application/picture_source.h"
+#include "application/tool_settings.h"
 #include "application/workers.h"
 #include "ui/viewport.h"
 
@@ -18,6 +19,8 @@
 #include <optional>
 #include <set>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 class QAction;
 class QActionGroup;
@@ -185,6 +188,12 @@ private:
     QAction *m_softerAction = nullptr;
     QAction *m_harderAction = nullptr;
     QAction *m_pickerAction = nullptr;
+    QAction *m_fillAction = nullptr;
+    QAction *m_gradientAction = nullptr;
+    QAction *m_lineAction = nullptr;
+    QAction *m_rectangleAction = nullptr;
+    QAction *m_ellipseAction = nullptr;
+    std::vector<std::pair<QAction *, application::Tool>> m_toolActions;
     QAction *m_swapColorsAction = nullptr;
     QAction *m_resetColorsAction = nullptr;
     QMenu *m_languageMenu = nullptr;

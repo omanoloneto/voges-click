@@ -1,6 +1,7 @@
 #pragma once
 
 #include "domain/color.h"
+#include "domain/marks.h"
 #include "domain/pen_stroke.h"
 
 #include <array>
@@ -15,7 +16,20 @@ enum class Tool : std::uint8_t {
     Eraser,
     // conta-gotas: pega a cor que a figura mostra
     Picker,
+    // balde de tinta
+    Fill,
+    Gradient,
+    Line,
+    Rectangle,
+    Ellipse,
 };
+
+// A ferramenta que a letra key escolhe quando current é a escolhida: as que dividem a letra se
+// revezam, como no 1.x. Vazia para letra de nenhuma ferramenta.
+[[nodiscard]] std::optional<Tool> toolForKey(char key, Tool current) noexcept;
+
+// A forma que a ferramenta desenha; vazia para a que não desenha forma.
+[[nodiscard]] std::optional<domain::ShapeKind> shapeOf(Tool tool) noexcept;
 
 // As cores prontas do painel de cores do 1.x.
 inline constexpr std::array<domain::Rgba, 20> paletteColors {{
@@ -67,6 +81,10 @@ public:
     [[nodiscard]] double opacity() const noexcept { return m_opacity; }
     void setOpacity(double opacity) noexcept;
 
+    // O quanto uma cor pode se afastar da clicada e ainda receber o balde, de 0 a 255.
+    [[nodiscard]] int tolerance() const noexcept { return m_tolerance; }
+    void setTolerance(int tolerance) noexcept;
+
     // A da frente: com ela as ferramentas pintam.
     [[nodiscard]] domain::Rgba foreground() const noexcept { return m_foreground; }
     // A de fundo: a outra ponta do degradê.
@@ -77,6 +95,10 @@ public:
     // Preto na frente e branco no fundo.
     void resetColors() noexcept;
 
+    // As formas cheias em vez de só a borda.
+    [[nodiscard]] bool filled() const noexcept { return m_filled; }
+    void setFilled(bool filled) noexcept { m_filled = filled; }
+
     // A caneta da ferramenta escolhida; vazia para a que não pinta.
     [[nodiscard]] std::optional<domain::Pen> pen() const noexcept;
 
@@ -85,6 +107,8 @@ private:
     double m_size = 12;
     double m_hardness = 0.8;
     double m_opacity = 1;
+    int m_tolerance = 32;
+    bool m_filled = false;
     domain::Rgba m_foreground {.r = 0, .g = 0, .b = 0, .a = 255};
     domain::Rgba m_background {.r = 255, .g = 255, .b = 255, .a = 255};
 };

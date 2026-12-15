@@ -2,6 +2,7 @@
 
 #include <QToolBar>
 
+class QCheckBox;
 class QLabel;
 class QSpinBox;
 
@@ -31,6 +32,9 @@ private:
     QSpinBox *m_opacity = nullptr;
     QLabel *m_hardnessLabel = nullptr;
     QSpinBox *m_hardness = nullptr;
+    QLabel *m_toleranceLabel = nullptr;
+    QSpinBox *m_tolerance = nullptr;
+    QCheckBox *m_filled = nullptr;
     bool m_refreshing = false;
 };
 

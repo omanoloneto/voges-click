@@ -1,6 +1,7 @@
 #include "application/tool_settings.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 
@@ -15,6 +16,55 @@ domain::Rgba opaque(domain::Rgba color) noexcept
 }
 
 } // namespace
+
+std::optional<Tool> toolForKey(char key, Tool current) noexcept
+{
+    struct Letter {
+        char key;
+        Tool tool;
+    };
+    // na ordem em que se revezam
+    static constexpr std::array letters {
+        Letter {.key = 'I', .tool = Tool::Picker},
+        Letter {.key = 'B', .tool = Tool::Brush},
+        Letter {.key = 'B', .tool = Tool::Pencil},
+        Letter {.key = 'E', .tool = Tool::Eraser},
+        Letter {.key = 'G', .tool = Tool::Fill},
+        Letter {.key = 'G', .tool = Tool::Gradient},
+        Letter {.key = 'U', .tool = Tool::Line},
+        Letter {.key = 'U', .tool = Tool::Rectangle},
+        Letter {.key = 'U', .tool = Tool::Ellipse},
+    };
+    std::optional<Tool> first;
+    bool afterCurrent = false;
+    for (const Letter &letter : letters) {
+        if (letter.key != key) {
+            continue;
+        }
+        if (afterCurrent) {
+            return letter.tool;
+        }
+        if (!first.has_value()) {
+            first = letter.tool;
+        }
+        afterCurrent = letter.tool == current;
+    }
+    return first;
+}
+
+std::optional<domain::ShapeKind> shapeOf(Tool tool) noexcept
+{
+    switch (tool) {
+    case Tool::Line:
+        return domain::ShapeKind::Line;
+    case Tool::Rectangle:
+        return domain::ShapeKind::Rectangle;
+    case Tool::Ellipse:
+        return domain::ShapeKind::Ellipse;
+    default:
+        return std::nullopt;
+    }
+}
 
 void ToolSettings::setSize(double size) noexcept
 {
@@ -41,6 +91,11 @@ void ToolSettings::stepHardness(int direction) noexcept
 void ToolSettings::setOpacity(double opacity) noexcept
 {
     m_opacity = std::clamp(opacity, minOpacity, 1.0);
+}
+
+void ToolSettings::setTolerance(int tolerance) noexcept
+{
+    m_tolerance = std::clamp(tolerance, 0, 255);
 }
 
 void ToolSettings::setForeground(domain::Rgba color) noexcept
@@ -77,6 +132,11 @@ std::optional<domain::Pen> ToolSettings::pen() const noexcept
         kind = domain::PenKind::Eraser;
         break;
     case Tool::Picker:
+    case Tool::Fill:
+    case Tool::Gradient:
+    case Tool::Line:
+    case Tool::Rectangle:
+    case Tool::Ellipse:
         return std::nullopt;
     }
     domain::Rgba color = m_foreground;

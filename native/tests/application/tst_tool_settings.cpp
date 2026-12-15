@@ -47,6 +47,8 @@ private Q_SLOTS:
         QCOMPARE(tools.pen()->kind, PenKind::Eraser);
         tools.setTool(Tool::Picker);
         QCOMPARE(tools.pen(), std::nullopt);
+        tools.setTool(Tool::Fill);
+        QCOMPARE(tools.pen(), std::nullopt);
     }
 
     void colorsAreAlwaysOpaque()
@@ -93,6 +95,33 @@ private Q_SLOTS:
         QCOMPARE(tools.hardness(), 1.0);
         tools.setOpacity(0);
         QCOMPARE(tools.opacity(), ToolSettings::minOpacity);
+    }
+
+    void toolsThatShareALetterTakeTurns()
+    {
+        QCOMPARE(toolForKey('B', Tool::Eraser), std::optional {Tool::Brush});
+        QCOMPARE(toolForKey('B', Tool::Brush), std::optional {Tool::Pencil});
+        QCOMPARE(toolForKey('B', Tool::Pencil), std::optional {Tool::Brush});
+        QCOMPARE(toolForKey('U', Tool::Rectangle), std::optional {Tool::Ellipse});
+        QCOMPARE(toolForKey('U', Tool::Ellipse), std::optional {Tool::Line});
+        QCOMPARE(toolForKey('G', Tool::Brush), std::optional {Tool::Fill});
+        QCOMPARE(toolForKey('Q', Tool::Brush), std::nullopt);
+    }
+
+    void onlyTheShapeToolsHaveAShape()
+    {
+        QCOMPARE(shapeOf(Tool::Ellipse), std::optional {ShapeKind::Ellipse});
+        QCOMPARE(shapeOf(Tool::Gradient), std::nullopt);
+    }
+
+    void toleranceStartsAs1xAndStaysInAByte()
+    {
+        ToolSettings tools;
+        QCOMPARE(tools.tolerance(), 32);
+        tools.setTolerance(300);
+        QCOMPARE(tools.tolerance(), 255);
+        tools.setTolerance(-4);
+        QCOMPARE(tools.tolerance(), 0);
     }
 };
 
