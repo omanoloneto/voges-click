@@ -498,6 +498,9 @@ void MainWindow::buildSelectMenu()
     m_fillForegroundAction = menuAction(m_editMenu, u"fillForegroundAction"_s,
         {QKeySequence(Qt::ALT | Qt::Key_Delete), QKeySequence(Qt::ALT | Qt::Key_Backspace),
             QKeySequence(Qt::SHIFT | Qt::Key_F5)});
+    m_transformAction =
+        menuAction(m_editMenu, u"transformAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_T)});
+    connect(m_transformAction, &QAction::triggered, m_editor, &PictureEditor::beginTransform);
     m_fillBackgroundAction = menuAction(m_editMenu, u"fillBackgroundAction"_s,
         {QKeySequence(Qt::CTRL | Qt::Key_Delete), QKeySequence(Qt::CTRL | Qt::Key_Backspace)});
     connect(
@@ -774,6 +777,7 @@ void MainWindow::retranslate()
     m_fillForegroundAction->setText(tr("Fill with the &foreground color"));
     m_fillBackgroundAction->setText(tr("Fill with the &background color"));
     m_cutAction->setText(tr("Cu&t"));
+    m_transformAction->setText(tr("Free trans&form"));
     m_copyAction->setText(tr("&Copy"));
     m_pasteAction->setText(tr("&Paste"));
     m_imageMenu->setTitle(tr("&Image"));

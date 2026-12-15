@@ -1,5 +1,6 @@
 #include "domain/resampling.h"
 
+#include "domain/blending.h"
 #include "domain/numeric.h"
 #include "domain/picture_limits.h"
 
@@ -141,6 +142,103 @@ RgbaImage turned(const RgbaImage &image, Turn turn)
         }
     }
     return out;
+}
+
+std::optional<Affine> inverted(const Affine &matrix) noexcept
+{
+    const double determinant = matrix.a * matrix.d - matrix.b * matrix.c;
+    if (std::abs(determinant) < 1e-12) {
+        return std::nullopt;
+    }
+    const double a = matrix.d / determinant;
+    const double b = -matrix.b / determinant;
+    const double c = -matrix.c / determinant;
+    const double d = matrix.a / determinant;
+    return Affine {.a = a,
+        .b = b,
+        .c = c,
+        .d = d,
+        .tx = -(a * matrix.tx + c * matrix.ty),
+        .ty = -(b * matrix.tx + d * matrix.ty)};
+}
+
+namespace {
+
+// O pixel (x, y) da peça, transparente fora dela, pré-multiplicado.
+Mix premultipliedAt(const RgbaImage &piece, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= piece.width() || y >= piece.height()) {
+        return {};
+    }
+    const Rgba pixel = piece.pixel(x, y);
+    const auto alpha = static_cast<float>(pixel.a);
+    return {.r = static_cast<float>(pixel.r) * alpha,
+        .g = static_cast<float>(pixel.g) * alpha,
+        .b = static_cast<float>(pixel.b) * alpha,
+        .a = alpha};
+}
+
+Rgba sampled(const RgbaImage &piece, Point at, bool smooth)
+{
+    Mix mix;
+    if (smooth) {
+        // os quatro vizinhos em volta do ponto, contados dos meios dos pixels
+        const double fx = at.x - 0.5;
+        const double fy = at.y - 0.5;
+        const auto x0 = static_cast<int>(std::floor(fx));
+        const auto y0 = static_cast<int>(std::floor(fy));
+        const auto wx = static_cast<float>(fx - x0);
+        const auto wy = static_cast<float>(fy - y0);
+        const auto add = [&mix](const Mix &corner, float weight) {
+            mix.r += corner.r * weight;
+            mix.g += corner.g * weight;
+            mix.b += corner.b * weight;
+            mix.a += corner.a * weight;
+        };
+        add(premultipliedAt(piece, x0, y0), (1 - wx) * (1 - wy));
+        add(premultipliedAt(piece, x0 + 1, y0), wx * (1 - wy));
+        add(premultipliedAt(piece, x0, y0 + 1), (1 - wx) * wy);
+        add(premultipliedAt(piece, x0 + 1, y0 + 1), wx * wy);
+    } else {
+        mix = premultipliedAt(
+            piece, static_cast<int>(std::floor(at.x)), static_cast<int>(std::floor(at.y)));
+    }
+    if (mix.a <= 0) {
+        return {};
+    }
+    return {.r = byte(mix.r / mix.a),
+        .g = byte(mix.g / mix.a),
+        .b = byte(mix.b / mix.a),
+        .a = byte(mix.a)};
+}
+
+} // namespace
+
+void drawTransformed(RgbaImage &pixels, int left, int top, const PixelRect &area,
+    const RgbaImage &piece, const Affine &matrix, bool smooth)
+{
+    const std::optional<Affine> back = inverted(matrix);
+    const PixelRect inside = area.intersected({.left = left,
+        .top = top,
+        .right = left + pixels.width(),
+        .bottom = top + pixels.height()});
+    if (!back.has_value() || inside.isEmpty()) {
+        return;
+    }
+    std::vector<std::uint8_t> row(toSize(inside.width()) * bytesPerPixel);
+    for (int y = inside.top; y < inside.bottom; ++y) {
+        for (int x = inside.left; x < inside.right; ++x) {
+            const Rgba color = sampled(piece, back->map({.x = x + 0.5, .y = y + 0.5}), smooth);
+            const std::size_t at = toSize(x - inside.left) * bytesPerPixel;
+            row[at] = color.r;
+            row[at + 1] = color.g;
+            row[at + 2] = color.b;
+            row[at + 3] = color.a;
+        }
+        const std::size_t to =
+            (toSize(y - top) * toSize(pixels.width()) + toSize(inside.left - left)) * bytesPerPixel;
+        blendRow(BlendMode::Normal, 1, row, pixels.bytes().subspan(to, row.size()));
+    }
 }
 
 } // namespace click::domain

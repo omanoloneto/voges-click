@@ -1,6 +1,8 @@
 add_library(click_application STATIC
     fill.cpp
     fill.h
+    floating_piece.cpp
+    floating_piece.h
     image_clipboard.h
     image_commands.cpp
     image_commands.h

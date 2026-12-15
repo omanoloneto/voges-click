@@ -108,6 +108,23 @@ void SelectionOverlay::paintEvent(QPaintEvent * /*event*/)
         painter.fillPath(outside, QColor(0, 0, 0, 110));
         path.addRect(box);
     }
+    if (const domain::FreeTransform *transform = m_editor.transform(); transform != nullptr) {
+        // a caixa girada e os oito quadradinhos que esticam
+        QPolygonF box;
+        for (const domain::Point &corner : transform->corners()) {
+            box << toView(corner);
+        }
+        painter.setPen(QPen(QColor(0, 120, 215), 1.5));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPolygon(box);
+        constexpr double half = 4;
+        painter.setBrush(Qt::white);
+        for (const domain::TransformHandle handle : domain::transformHandles) {
+            const QPointF at = toView(transform->pointOf(handle));
+            painter.drawRect(QRectF(at.x() - half, at.y() - half, half * 2, half * 2));
+        }
+        painter.setBrush(Qt::NoBrush);
+    }
     if (path.isEmpty()) {
         return;
     }

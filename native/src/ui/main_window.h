@@ -233,6 +233,7 @@ private:
     QAction *m_fillForegroundAction = nullptr;
     QAction *m_fillBackgroundAction = nullptr;
     QAction *m_copyAction = nullptr;
+    QAction *m_transformAction = nullptr;
     QAction *m_cutAction = nullptr;
     QAction *m_pasteAction = nullptr;
     QMenu *m_imageMenu = nullptr;
