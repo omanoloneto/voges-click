@@ -30,6 +30,7 @@ class QCloseEvent;
 class QLabel;
 class QMenu;
 class QTabBar;
+class QToolBar;
 
 namespace click::application {
 class LanguageChoice;
@@ -101,6 +102,9 @@ private:
     void buildEditMenus();
     void buildLayerMenu();
     void buildSelectMenu();
+    void buildToolBar();
+    // O canvas da ferramenta: o que o botão esquerdo faz quando não pinta e o cursor.
+    void showTool(application::Tool tool);
     void layerCommand(
         QAction *action, const std::function<bool(application::PictureHistory &)> &command);
     void addLayer();
@@ -216,6 +220,9 @@ private:
     QAction *m_marqueeAction = nullptr;
     QAction *m_ellipseMarqueeAction = nullptr;
     QAction *m_lassoAction = nullptr;
+    QAction *m_handAction = nullptr;
+    QAction *m_zoomToolAction = nullptr;
+    QToolBar *m_toolBar = nullptr;
     QMenu *m_selectMenu = nullptr;
     QAction *m_selectAllAction = nullptr;
     QAction *m_deselectAction = nullptr;

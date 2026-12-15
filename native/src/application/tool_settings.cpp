@@ -17,28 +17,46 @@ domain::Rgba opaque(domain::Rgba color) noexcept
 
 } // namespace
 
+namespace {
+
+struct Letter {
+    char key;
+    Tool tool;
+};
+
+// na ordem em que se revezam
+constexpr std::array letters {
+    Letter {.key = 'M', .tool = Tool::Marquee},
+    Letter {.key = 'M', .tool = Tool::EllipseMarquee},
+    Letter {.key = 'L', .tool = Tool::Lasso},
+    Letter {.key = 'I', .tool = Tool::Picker},
+    Letter {.key = 'B', .tool = Tool::Brush},
+    Letter {.key = 'B', .tool = Tool::Pencil},
+    Letter {.key = 'E', .tool = Tool::Eraser},
+    Letter {.key = 'G', .tool = Tool::Fill},
+    Letter {.key = 'G', .tool = Tool::Gradient},
+    Letter {.key = 'U', .tool = Tool::Line},
+    Letter {.key = 'U', .tool = Tool::Rectangle},
+    Letter {.key = 'U', .tool = Tool::Ellipse},
+    Letter {.key = 'T', .tool = Tool::Text},
+    Letter {.key = 'H', .tool = Tool::Hand},
+    Letter {.key = 'Z', .tool = Tool::Zoom},
+};
+
+} // namespace
+
+char keyOf(Tool tool) noexcept
+{
+    for (const Letter &letter : letters) {
+        if (letter.tool == tool) {
+            return letter.key;
+        }
+    }
+    return ' ';
+}
+
 std::optional<Tool> toolForKey(char key, Tool current) noexcept
 {
-    struct Letter {
-        char key;
-        Tool tool;
-    };
-    // na ordem em que se revezam
-    static constexpr std::array letters {
-        Letter {.key = 'M', .tool = Tool::Marquee},
-        Letter {.key = 'M', .tool = Tool::EllipseMarquee},
-        Letter {.key = 'L', .tool = Tool::Lasso},
-        Letter {.key = 'I', .tool = Tool::Picker},
-        Letter {.key = 'B', .tool = Tool::Brush},
-        Letter {.key = 'B', .tool = Tool::Pencil},
-        Letter {.key = 'E', .tool = Tool::Eraser},
-        Letter {.key = 'G', .tool = Tool::Fill},
-        Letter {.key = 'G', .tool = Tool::Gradient},
-        Letter {.key = 'U', .tool = Tool::Line},
-        Letter {.key = 'U', .tool = Tool::Rectangle},
-        Letter {.key = 'U', .tool = Tool::Ellipse},
-        Letter {.key = 'T', .tool = Tool::Text},
-    };
     std::optional<Tool> first;
     bool afterCurrent = false;
     for (const Letter &letter : letters) {
@@ -145,6 +163,8 @@ std::optional<domain::Pen> ToolSettings::pen() const noexcept
     case Tool::Marquee:
     case Tool::EllipseMarquee:
     case Tool::Lasso:
+    case Tool::Hand:
+    case Tool::Zoom:
         return std::nullopt;
     }
     domain::Rgba color = m_foreground;
