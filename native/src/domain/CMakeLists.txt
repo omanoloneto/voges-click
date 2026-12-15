@@ -11,6 +11,8 @@ add_library(click_domain STATIC
     flood_fill.h
     document.cpp
     document.h
+    document_difference.cpp
+    document_difference.h
     free_transform.cpp
     free_transform.h
     geometry.h
@@ -18,6 +20,8 @@ add_library(click_domain STATIC
     numeric.h
     opaque_bounds.cpp
     opaque_bounds.h
+    pen_stroke.cpp
+    pen_stroke.h
     picture_limits.h
     pixel_rect.h
     rgba_image.cpp
