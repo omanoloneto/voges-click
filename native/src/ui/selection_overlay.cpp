@@ -38,7 +38,7 @@ SelectionOverlay::SelectionOverlay(CanvasView &canvas, const PictureEditor &edit
         update();
     });
     connect(&m_editor, &PictureEditor::selectionChanged, this, &SelectionOverlay::selectionChanged);
-    connect(&m_canvas, &CanvasView::zoomChanged, this, [this] { update(); });
+    connect(&m_canvas, &CanvasView::viewChanged, this, [this] { update(); });
     selectionChanged();
 }
 

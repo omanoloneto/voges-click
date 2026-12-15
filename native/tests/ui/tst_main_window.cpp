@@ -21,6 +21,7 @@
 #include <QStatusBar>
 #include <QTabBar>
 #include <QTest>
+#include <QToolBar>
 #include <QToolButton>
 
 #include <cstdlib>
@@ -922,6 +923,56 @@ private Q_SLOTS:
         QCOMPARE(window.editor().selection(), nullptr);
         action(window, u"undoAction"_s)->trigger();
         QCOMPARE(window.editor().picture().width(), 1920);
+    }
+
+    void theToolBarHasEveryToolWithItsKey()
+    {
+        World world;
+        const MainWindow window(world.services());
+        auto *bar = window.findChild<QToolBar *>(u"toolBar"_s);
+        QVERIFY(bar != nullptr);
+        QCOMPARE(
+            bar->actions().size(), static_cast<qsizetype>(click::application::toolOrder.size()));
+        QCOMPARE(action(window, u"brushAction"_s)->toolTip(), u"Brush (B)"_s);
+        QVERIFY(!action(window, u"handAction"_s)->icon().isNull());
+    }
+
+    void theZoomToolZoomsInAndWithAltOut()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        window.findChild<QAction *>(u"toolKey_Z"_s)->trigger();
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mouseClick(&canvas, Qt::LeftButton, {}, middle);
+        QVERIFY(canvas.zoom() > 1);
+        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::AltModifier, middle);
+        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::AltModifier, middle);
+        QVERIFY(canvas.zoom() < 1);
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
+    }
+
+    void theHandMovesThePictureInsteadOfPainting()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        window.findChild<QAction *>(u"toolKey_H"_s)->trigger();
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        const double before = canvas.viewport().origin().x;
+        QTest::mousePress(&canvas, Qt::LeftButton, {}, middle);
+        QTest::mouseMove(&canvas, middle + QPoint(50, 0));
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(50, 0));
+        QCOMPARE(canvas.viewport().origin().x, before + 50);
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
     }
 
 private:

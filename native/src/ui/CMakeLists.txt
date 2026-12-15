@@ -16,6 +16,8 @@ qt_add_library(click_ui STATIC
     prompts.h
     selection_overlay.cpp
     selection_overlay.h
+    tool_icons.cpp
+    tool_icons.h
     tool_options_bar.cpp
     tool_options_bar.h
     viewport.cpp

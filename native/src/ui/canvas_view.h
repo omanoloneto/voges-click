@@ -4,10 +4,12 @@
 #include "domain/pixel_rect.h"
 #include "ui/viewport.h"
 
+#include <QCursor>
 #include <QPointF>
 #include <QRhiWidget>
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <optional>
 
@@ -48,12 +50,20 @@ public:
     // Leva a vista a mostrar o ponto da figura no meio dela.
     void centerOn(QPointF picturePoint);
 
+    // O que o botão esquerdo faz quando não pinta: arrastar a figura ou mudar o zoom.
+    enum class Navigation : std::uint8_t { None, Hand, Zoom };
+    void setNavigation(Navigation navigation);
+    // O cursor sobre a figura quando nada está sendo arrastado.
+    void setRestingCursor(const QCursor &cursor);
+
 Q_SIGNALS:
     // pressure de 0 a 1; mouse e trackpad dão 1
     void penPressed(QPointF picturePoint, qreal pressure);
     void penMoved(QPointF picturePoint, qreal pressure);
     void penReleased();
     void zoomChanged(double zoom);
+    // o zoom ou o lugar da figura mudou
+    void viewChanged();
     // um quadro foi para a tela
     void frameShown();
 
@@ -79,6 +89,10 @@ private:
     [[nodiscard]] std::array<float, 20> viewUniform(QSize pixels, double ratio) const;
     [[nodiscard]] QPointF toPicture(QPointF viewPoint) const;
     void startPan(QPointF at);
+    void panTo(QPointF at);
+    void showRestingCursor();
+    // Um clique da ferramenta de zoom: mais perto, ou mais longe com Alt, em volta do ponto.
+    void zoomClick(QPointF at, Qt::KeyboardModifiers keys);
 
     std::unique_ptr<Gpu> m_gpu;
     std::optional<domain::Document> m_picture;
@@ -87,6 +101,8 @@ private:
     bool m_spaceHeld = false;
     bool m_panning = false;
     bool m_drawing = false;
+    Navigation m_navigation = Navigation::None;
+    QCursor m_restingCursor;
     QPointF m_panFrom;
 };
 

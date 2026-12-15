@@ -27,7 +27,32 @@ enum class Tool : std::uint8_t {
     Marquee,
     EllipseMarquee,
     Lasso,
+    // arrastar a figura pela vista e mudar o zoom com cliques
+    Hand,
+    Zoom,
 };
+
+// As ferramentas na ordem da barra, a do 1.x.
+inline constexpr std::array toolOrder {
+    Tool::Marquee,
+    Tool::EllipseMarquee,
+    Tool::Lasso,
+    Tool::Picker,
+    Tool::Brush,
+    Tool::Pencil,
+    Tool::Eraser,
+    Tool::Fill,
+    Tool::Gradient,
+    Tool::Text,
+    Tool::Line,
+    Tool::Rectangle,
+    Tool::Ellipse,
+    Tool::Hand,
+    Tool::Zoom,
+};
+
+// A letra que escolhe a ferramenta.
+[[nodiscard]] char keyOf(Tool tool) noexcept;
 
 // As ferramentas que escolhem uma parte da figura em vez de pintar.
 [[nodiscard]] constexpr bool selects(Tool tool) noexcept

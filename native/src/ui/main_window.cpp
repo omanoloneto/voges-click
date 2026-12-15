@@ -11,6 +11,7 @@
 #include "ui/picture_editor.h"
 #include "ui/prompts.h"
 #include "ui/selection_overlay.h"
+#include "ui/tool_icons.h"
 #include "ui/tool_options_bar.h"
 
 #include <QAction>
@@ -348,8 +349,11 @@ void MainWindow::buildEditMenus()
     m_marqueeAction = tool(u"marqueeAction"_s, application::Tool::Marquee);
     m_ellipseMarqueeAction = tool(u"ellipseMarqueeAction"_s, application::Tool::EllipseMarquee);
     m_lassoAction = tool(u"lassoAction"_s, application::Tool::Lasso);
+    m_handAction = tool(u"handAction"_s, application::Tool::Hand);
+    m_zoomToolAction = tool(u"zoomToolAction"_s, application::Tool::Zoom);
+    buildToolBar();
     // a letra escolhe a ferramenta, e as que dividem a letra se revezam, com ou sem Shift
-    for (const char letter : {'M', 'L', 'I', 'B', 'E', 'G', 'U', 'T'}) {
+    for (const char letter : {'M', 'L', 'I', 'B', 'E', 'G', 'U', 'T', 'H', 'Z'}) {
         auto *key = new QAction(this);
         key->setObjectName(u"toolKey_"_s + QChar::fromLatin1(letter));
         const auto code = static_cast<Qt::Key>(Qt::Key_A + (letter - 'A'));
@@ -399,8 +403,61 @@ void MainWindow::buildEditMenus()
         for (const auto &[action, kind] : m_toolActions) {
             action->setChecked(chosen == kind);
         }
+        showTool(chosen);
         showStatus();
     });
+}
+
+void MainWindow::buildToolBar()
+{
+    m_toolBar = new QToolBar(this);
+    m_toolBar->setObjectName(u"toolBar"_s);
+    m_toolBar->setOrientation(Qt::Vertical);
+    m_toolBar->setMovable(false);
+    m_toolBar->setIconSize({24, 24});
+    const QColor ink = palette().color(QPalette::WindowText);
+    for (const application::Tool tool : application::toolOrder) {
+        for (const auto &[action, kind] : m_toolActions) {
+            if (kind == tool) {
+                action->setIcon(toolIcon(kind, ink));
+                m_toolBar->addAction(action);
+            }
+        }
+    }
+    addToolBar(Qt::LeftToolBarArea, m_toolBar);
+    showTool(m_editor->tools().tool());
+}
+
+void MainWindow::showTool(application::Tool tool)
+{
+    using application::Tool;
+    using Navigation = CanvasView::Navigation;
+    Navigation navigation = Navigation::None;
+    if (tool == Tool::Hand) {
+        navigation = Navigation::Hand;
+    } else if (tool == Tool::Zoom) {
+        navigation = Navigation::Zoom;
+    }
+    m_canvas->setNavigation(navigation);
+    switch (tool) {
+    case Tool::Hand:
+        m_canvas->setRestingCursor(Qt::OpenHandCursor);
+        break;
+    case Tool::Zoom:
+        // a lupa da própria barra, com a ponta no meio do vidro
+        m_canvas->setRestingCursor(QCursor(toolIcon(Tool::Zoom, Qt::black).pixmap(24), 9, 9));
+        break;
+    case Tool::Text:
+        m_canvas->setRestingCursor(Qt::IBeamCursor);
+        break;
+    case Tool::Fill:
+    case Tool::Picker:
+        m_canvas->setRestingCursor(Qt::PointingHandCursor);
+        break;
+    default:
+        m_canvas->setRestingCursor(Qt::CrossCursor);
+        break;
+    }
 }
 
 void MainWindow::buildSelectMenu()
@@ -665,6 +722,14 @@ void MainWindow::retranslate()
     m_marqueeAction->setText(tr("Rectangular selection"));
     m_ellipseMarqueeAction->setText(tr("Elliptical selection"));
     m_lassoAction->setText(tr("Lasso"));
+    m_handAction->setText(tr("Hand"));
+    m_zoomToolAction->setText(tr("Zoom"));
+    m_toolBar->setWindowTitle(tr("Tools"));
+    for (const auto &[action, kind] : m_toolActions) {
+        // a dica da barra mostra a letra que escolhe a ferramenta, como no 1.x
+        action->setToolTip(tr("%1 (%2)").arg(
+            QString(action->text()).remove(u'&'), QChar::fromLatin1(application::keyOf(kind))));
+    }
     m_selectMenu->setTitle(tr("&Select"));
     m_selectAllAction->setText(tr("&All"));
     m_deselectAction->setText(tr("&Deselect"));
