@@ -13,6 +13,8 @@
 #include <QImage>
 #include <QImageReader>
 #include <QImageWriter>
+#include <QSaveFile>
+#include <QString>
 
 #include <algorithm>
 #include <array>
@@ -192,6 +194,25 @@ std::expected<std::vector<std::uint8_t>, WriteFailure> ImageFileWriter::write(
         return std::unexpected(WriteFailure::CouldNotEncode);
     }
     return std::vector<std::uint8_t>(data.begin(), data.end());
+}
+
+std::expected<void, WriteFailure> ImageFileWriter::writeFile(
+    const domain::Document &document, SaveFormat format, const std::filesystem::path &path) const
+{
+    const auto bytes = write(document, format);
+    if (!bytes.has_value()) {
+        return std::unexpected(bytes.error());
+    }
+    // gravar num arquivo ao lado e só trocar no fim: um disco cheio não estraga o que já estava
+    QSaveFile file(QString::fromStdU16String(path.u16string()));
+    if (!file.open(QIODevice::WriteOnly)) {
+        return std::unexpected(WriteFailure::CouldNotWrite);
+    }
+    const QByteArray data = viewOf(*bytes);
+    if (file.write(data) != data.size() || !file.commit()) {
+        return std::unexpected(WriteFailure::CouldNotWrite);
+    }
+    return {};
 }
 
 } // namespace click::infrastructure

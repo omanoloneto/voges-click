@@ -30,13 +30,14 @@ struct Pen {
 
 // Um traço de uma arrastada: o caminho todo, com pontas e cantos redondos,
 // borrado de uma vez quando o pincel é macio. Onde o caminho passa duas vezes
-// a tinta não se acumula. Em pixels da figura.
+// a tinta não se acumula. Em pixels da figura. A pressão, de 0 a 1, multiplica
+// a largura e a força da tinta em cada ponto; entre dois pontos, ela muda aos poucos.
 class PenStroke {
 public:
-    PenStroke(const Pen &pen, Point start);
+    PenStroke(const Pen &pen, Point start, double pressure = 1);
 
     // Leva o traço até point. Devolve a área que pode ter mudado; vazia se o ponto é o último.
-    PixelRect add(Point point);
+    PixelRect add(Point point, double pressure = 1);
 
     // Tudo o que o traço pode alcançar.
     [[nodiscard]] PixelRect bounds() const noexcept;
@@ -56,6 +57,7 @@ private:
 
     Pen m_pen;
     std::vector<Point> m_points;
+    std::vector<double> m_pressures;
     Rect m_box;
 };
 

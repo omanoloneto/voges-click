@@ -1,0 +1,140 @@
+#include "ui/dialog_prompts.h"
+
+#include "domain/picture_limits.h"
+
+#include <QColorDialog>
+#include <QCoreApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QSpinBox>
+#include <QStringList>
+
+#include <cstdint>
+
+using namespace Qt::StringLiterals;
+
+namespace click::ui {
+
+namespace {
+
+QString filterOf(application::SaveFormat format)
+{
+    switch (format) {
+    case application::SaveFormat::Psd:
+        return u"Photoshop (*.psd)"_s;
+    case application::SaveFormat::Png:
+        return u"PNG (*.png)"_s;
+    case application::SaveFormat::Jpeg:
+        return u"JPEG (*.jpg *.jpeg)"_s;
+    case application::SaveFormat::Bmp:
+        return u"BMP (*.bmp)"_s;
+    }
+    return {};
+}
+
+} // namespace
+
+UnsavedChoice DialogPrompts::askToSave(QWidget *parent, const QString &name)
+{
+    QMessageBox box(parent);
+    box.setIcon(QMessageBox::Warning);
+    box.setText(QCoreApplication::translate("Prompts", "Do you want to save the changes to “%1”?")
+            .arg(name));
+    box.setInformativeText(QCoreApplication::translate(
+        "Prompts", "Your changes will be lost if you don’t save them."));
+    box.setStandardButtons(QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+    box.setDefaultButton(QMessageBox::Save);
+    switch (box.exec()) {
+    case QMessageBox::Save:
+        return UnsavedChoice::Save;
+    case QMessageBox::Discard:
+        return UnsavedChoice::Discard;
+    default:
+        return UnsavedChoice::Cancel;
+    }
+}
+
+std::optional<ChosenFile> DialogPrompts::chooseSaveFile(
+    QWidget *parent, const QString &suggestedName, application::SaveFormat format)
+{
+    QStringList filters;
+    for (const application::SaveFormat each : application::saveFormats) {
+        filters << filterOf(each);
+    }
+    QString selected = filterOf(format);
+    const QString path =
+        QFileDialog::getSaveFileName(parent, QCoreApplication::translate("Prompts", "Save picture"),
+            suggestedName, filters.join(u";;"_s), &selected);
+    if (path.isEmpty()) {
+        return std::nullopt;
+    }
+    application::SaveFormat chosen = format;
+    for (const application::SaveFormat each : application::saveFormats) {
+        if (filterOf(each) == selected) {
+            chosen = each;
+        }
+    }
+    return ChosenFile {.path = path, .format = chosen};
+}
+
+void DialogPrompts::warn(QWidget *parent, const QString &title, const QString &message)
+{
+    QMessageBox::warning(parent, title, message);
+}
+
+std::optional<QString> DialogPrompts::askLayerName(QWidget *parent, const QString &current)
+{
+    bool accepted = false;
+    QString name =
+        QInputDialog::getText(parent, QCoreApplication::translate("Prompts", "Rename layer"),
+            QCoreApplication::translate("Prompts", "Name:"), QLineEdit::Normal, current, &accepted);
+    if (!accepted) {
+        return std::nullopt;
+    }
+    return name;
+}
+
+std::optional<domain::Rgba> DialogPrompts::askColor(QWidget *parent, domain::Rgba initial)
+{
+    const QColor color = QColorDialog::getColor(QColor(initial.r, initial.g, initial.b), parent);
+    if (!color.isValid()) {
+        return std::nullopt;
+    }
+    return domain::Rgba {.r = static_cast<std::uint8_t>(color.red()),
+        .g = static_cast<std::uint8_t>(color.green()),
+        .b = static_cast<std::uint8_t>(color.blue()),
+        .a = 255};
+}
+
+std::optional<QSize> DialogPrompts::askPictureSize(QWidget *parent, QSize initial)
+{
+    QDialog dialog(parent);
+    dialog.setWindowTitle(QCoreApplication::translate("Prompts", "New picture"));
+    const auto side = [&dialog](int value) {
+        auto *box = new QSpinBox(&dialog);
+        box->setRange(1, domain::maxPictureSide);
+        box->setValue(value);
+        box->setSuffix(u" px"_s);
+        return box;
+    };
+    QSpinBox *width = side(initial.width());
+    QSpinBox *height = side(initial.height());
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    auto *form = new QFormLayout(&dialog);
+    form->addRow(QCoreApplication::translate("Prompts", "Width:"), width);
+    form->addRow(QCoreApplication::translate("Prompts", "Height:"), height);
+    form->addRow(buttons);
+    if (dialog.exec() != QDialog::Accepted) {
+        return std::nullopt;
+    }
+    return QSize(width->value(), height->value());
+}
+
+} // namespace click::ui

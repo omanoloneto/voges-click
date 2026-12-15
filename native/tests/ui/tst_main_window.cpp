@@ -1,19 +1,73 @@
 #include "application/fake_language_store.h"
 #include "application/fake_picture_reader.h"
+#include "application/fake_picture_writer.h"
 #include "application/language_choice.h"
 #include "ui/canvas_view.h"
+#include "ui/fake_prompts.h"
 #include "ui/interface_translator.h"
 #include "ui/main_window.h"
 #include "ui/picture_editor.h"
 
 #include <QAction>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QListWidget>
 #include <QMenu>
 #include <QSignalSpy>
+#include <QSlider>
+#include <QSpinBox>
+#include <QStatusBar>
+#include <QTabBar>
 #include <QTest>
+#include <QToolButton>
+
+#include <string>
+#include <utility>
+#include <vector>
 
 using namespace click::application;
 using namespace click::ui;
 using namespace Qt::StringLiterals;
+
+namespace {
+
+// Tudo de que a janela precisa, com fakes no lugar dos arquivos e dos diálogos.
+struct World {
+    explicit World(std::vector<std::string> locales = {"en"})
+        : languages(store, std::move(locales))
+    {
+    }
+
+    [[nodiscard]] MainWindow::Services services()
+    {
+        return {.languages = languages,
+            .translator = translator,
+            .reader = reader,
+            .writer = writer,
+            .workers = workers,
+            .prompts = prompts};
+    }
+
+    FakeLanguageStore store;
+    LanguageChoice languages;
+    InterfaceTranslator translator;
+    FakePictureReader reader;
+    FakePictureWriter writer;
+    SequentialWorkers workers;
+    FakePrompts prompts;
+};
+
+using click::domain::Rgba;
+constexpr Rgba black {.r = 0, .g = 0, .b = 0, .a = 255};
+constexpr Rgba white {.r = 255, .g = 255, .b = 255, .a = 255};
+
+click::domain::Document flatPicture()
+{
+    return {30, 20,
+        {{.id = 1, .name = "Photo", .pixels = click::domain::TiledImage::transparent(30, 20)}}};
+}
+
+} // namespace
 
 class MainWindowTest : public QObject {
     Q_OBJECT
@@ -21,12 +75,8 @@ class MainWindowTest : public QObject {
 private Q_SLOTS:
     void opensInTheSystemLanguageWhenNothingWasChosen()
     {
-        FakeLanguageStore store;
-        LanguageChoice languages(store, {"pt-BR"});
-        InterfaceTranslator translator;
-        const FakePictureReader reader;
-        SequentialWorkers workers;
-        const MainWindow window(languages, translator, reader, workers);
+        World world({"pt-BR"});
+        const MainWindow window(world.services());
 
         QCOMPARE(menu(window, u"fileMenu"_s)->title(), u"&Arquivo"_s);
         QVERIFY(action(window, u"systemLanguageAction"_s)->isChecked());
@@ -34,12 +84,8 @@ private Q_SLOTS:
 
     void opensInEnglishWhenTheSystemLanguageIsNotOffered()
     {
-        FakeLanguageStore store;
-        LanguageChoice languages(store, {"fr-FR"});
-        InterfaceTranslator translator;
-        const FakePictureReader reader;
-        SequentialWorkers workers;
-        const MainWindow window(languages, translator, reader, workers);
+        World world({"fr-FR"});
+        const MainWindow window(world.services());
 
         QCOMPARE(menu(window, u"fileMenu"_s)->title(), u"&File"_s);
         QCOMPARE(action(window, u"quitAction"_s)->text(), u"&Quit"_s);
@@ -47,16 +93,12 @@ private Q_SLOTS:
 
     void choosingALanguageInTheMenuStoresItAndTranslatesTheWindow()
     {
-        FakeLanguageStore store;
-        LanguageChoice languages(store, {"en-US"});
-        InterfaceTranslator translator;
-        const FakePictureReader reader;
-        SequentialWorkers workers;
-        const MainWindow window(languages, translator, reader, workers);
+        World world({"en-US"});
+        const MainWindow window(world.services());
 
         action(window, u"languageAction_es"_s)->trigger();
 
-        QCOMPARE(store.language, std::optional {InterfaceLanguage::Spanish});
+        QCOMPARE(world.store.language, std::optional {InterfaceLanguage::Spanish});
         // o Qt avisa a troca de idioma por evento, na volta seguinte do laço
         QCoreApplication::processEvents();
         QCOMPARE(menu(window, u"fileMenu"_s)->title(), u"&Archivo"_s);
@@ -67,30 +109,22 @@ private Q_SLOTS:
 
     void choosingTheSystemLanguageForgetsTheChoice()
     {
-        FakeLanguageStore store;
-        store.language = InterfaceLanguage::Spanish;
-        LanguageChoice languages(store, {"pt-BR"});
-        InterfaceTranslator translator;
-        const FakePictureReader reader;
-        SequentialWorkers workers;
-        const MainWindow window(languages, translator, reader, workers);
+        World world({"pt-BR"});
+        world.store.language = InterfaceLanguage::Spanish;
+        const MainWindow window(world.services());
         QVERIFY(action(window, u"languageAction_es"_s)->isChecked());
 
         action(window, u"systemLanguageAction"_s)->trigger();
 
-        QCOMPARE(store.language, std::nullopt);
+        QCOMPARE(world.store.language, std::nullopt);
         QCoreApplication::processEvents();
         QCOMPARE(menu(window, u"fileMenu"_s)->title(), u"&Arquivo"_s);
     }
 
     void languageNamesAreNeverTranslated()
     {
-        FakeLanguageStore store;
-        LanguageChoice languages(store, {"pt-BR"});
-        InterfaceTranslator translator;
-        const FakePictureReader reader;
-        SequentialWorkers workers;
-        const MainWindow window(languages, translator, reader, workers);
+        World world({"pt-BR"});
+        const MainWindow window(world.services());
 
         QCOMPARE(action(window, u"languageAction_en"_s)->text(), u"English"_s);
         QCOMPARE(action(window, u"languageAction_pt"_s)->text(), u"Português"_s);
@@ -99,24 +133,16 @@ private Q_SLOTS:
 
     void quitUsesTheShortcutOfTheSystem()
     {
-        FakeLanguageStore store;
-        LanguageChoice languages(store, {"en-US"});
-        InterfaceTranslator translator;
-        const FakePictureReader reader;
-        SequentialWorkers workers;
-        const MainWindow window(languages, translator, reader, workers);
+        World world({"en-US"});
+        const MainWindow window(world.services());
 
         QCOMPARE(action(window, u"quitAction"_s)->shortcut(), QKeySequence(QKeySequence::Quit));
     }
 
     void aBlankSheetIsReadyToPaintWhenTheAppOpens()
     {
-        FakeLanguageStore store;
-        LanguageChoice languages(store, {"en"});
-        InterfaceTranslator translator;
-        const FakePictureReader reader;
-        SequentialWorkers workers;
-        const MainWindow window(languages, translator, reader, workers);
+        World world({"en"});
+        const MainWindow window(world.services());
         QCOMPARE(window.editor().picture().width(), 1920);
         QCOMPARE(window.editor().picture().layers().front().name, std::string("Background"));
         QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
@@ -124,12 +150,8 @@ private Q_SLOTS:
 
     void aStrokeOnTheCanvasCanBeUndone()
     {
-        FakeLanguageStore store;
-        LanguageChoice languages(store, {"en"});
-        InterfaceTranslator translator;
-        const FakePictureReader reader;
-        SequentialWorkers workers;
-        MainWindow window(languages, translator, reader, workers);
+        World world({"en"});
+        MainWindow window(world.services());
         window.resize(1000, 700);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -146,41 +168,587 @@ private Q_SLOTS:
 
     void anOpenedFileTakesThePlaceOfThePicture()
     {
-        FakeLanguageStore store;
-        LanguageChoice languages(store, {"en"});
-        InterfaceTranslator translator;
-        FakePictureReader reader;
-        reader.answer =
+        World world({"en"});
+        world.reader.answer =
             ReadPicture {.document = click::domain::Document(30, 20,
                              {{.id = 1,
                                  .name = "Photo",
                                  .pixels = click::domain::TiledImage::transparent(30, 20)}}),
                 .loss = ReadLoss::None};
-        SequentialWorkers workers;
-        MainWindow window(languages, translator, reader, workers);
+        MainWindow window(world.services());
         QSignalSpy opened(&window, &MainWindow::fileOpened);
         window.openFile(u"/pictures/photo.png"_s);
         QVERIFY(opened.wait());
         QCOMPARE(opened.front().front().toBool(), true);
         QCOMPARE(window.editor().picture().width(), 30);
-        QCOMPARE(reader.asked, std::optional<std::filesystem::path>(u"/pictures/photo.png"));
-        QCOMPARE(window.windowTitle(), u"photo.png — Voges Click"_s);
+        QCOMPARE(world.reader.asked, std::optional<std::filesystem::path>(u"/pictures/photo.png"));
+        QCOMPARE(window.windowTitle(), u"photo.png[*] — Voges Click"_s);
     }
 
     void toolKeysChangeThePen()
     {
-        FakeLanguageStore store;
-        LanguageChoice languages(store, {"en"});
-        InterfaceTranslator translator;
-        const FakePictureReader reader;
-        SequentialWorkers workers;
-        const MainWindow window(languages, translator, reader, workers);
+        World world({"en"});
+        const MainWindow window(world.services());
         action(window, u"eraserAction"_s)->trigger();
-        QCOMPARE(window.editor().pen().kind, click::domain::PenKind::Eraser);
+        QCOMPARE(window.editor().tools().tool(), Tool::Eraser);
         action(window, u"largerAction"_s)->trigger();
-        QCOMPARE(window.editor().pen().width, 13.0);
+        QCOMPARE(window.editor().tools().size(), 13.0);
         action(window, u"softerAction"_s)->trigger();
-        QCOMPARE(window.editor().pen().hardness, 0.5);
+        QCOMPARE(window.editor().tools().hardness(), 0.5);
+    }
+
+    void saveWritesAFileOpenedWholeOverItself()
+    {
+        World world;
+        world.reader.answer = ReadPicture {.document = flatPicture(), .loss = ReadLoss::None};
+        MainWindow window(world.services());
+        QSignalSpy opened(&window, &MainWindow::fileOpened);
+        window.openFile(u"/pictures/photo.png"_s);
+        QVERIFY(opened.wait());
+
+        QSignalSpy saved(&window, &MainWindow::fileSaved);
+        action(window, u"saveAction"_s)->trigger();
+        QVERIFY(saved.wait());
+
+        QVERIFY(world.prompts.suggestedNames.isEmpty());
+        QCOMPARE(
+            world.writer.writtenPath, std::optional<std::filesystem::path>(u"/pictures/photo.png"));
+        QCOMPARE(world.writer.writtenFormat, std::optional {SaveFormat::Png});
+    }
+
+    void aNewPictureAsksWhereToGoAndThenTakesTheNameOfTheFile()
+    {
+        World world;
+        world.prompts.fileAnswer =
+            ChosenFile {.path = u"/pictures/drawing"_s, .format = SaveFormat::Psd};
+        MainWindow window(world.services());
+        QCOMPARE(window.windowTitle(), u"Untitled[*] — Voges Click"_s);
+
+        QSignalSpy saved(&window, &MainWindow::fileSaved);
+        action(window, u"saveAction"_s)->trigger();
+        QVERIFY(saved.wait());
+
+        QCOMPARE(world.prompts.suggestedNames, QStringList {u"Untitled.psd"_s});
+        QCOMPARE(world.writer.writtenPath,
+            std::optional<std::filesystem::path>(u"/pictures/drawing.psd"));
+        QCOMPARE(window.windowTitle(), u"drawing.psd[*] — Voges Click"_s);
+
+        action(window, u"saveAction"_s)->trigger();
+        QVERIFY(saved.wait());
+        QCOMPARE(world.prompts.suggestedNames.size(), 1);
+        QCOMPARE(world.writer.writes, 2);
+    }
+
+    void aChangeMarksThePictureUnsavedUntilItIsSaved()
+    {
+        World world;
+        world.prompts.fileAnswer =
+            ChosenFile {.path = u"/pictures/drawing.psd"_s, .format = SaveFormat::Psd};
+        MainWindow window(world.services());
+        QVERIFY(!window.isWindowModified());
+
+        window.editor().setActiveLayerOpacity(0.5);
+        QVERIFY(window.isWindowModified());
+
+        QSignalSpy saved(&window, &MainWindow::fileSaved);
+        action(window, u"saveAction"_s)->trigger();
+        QVERIFY(saved.wait());
+        QVERIFY(!window.isWindowModified());
+    }
+
+    void aLayeredPictureSavedAsAFlatFormatIsOnlyACopy()
+    {
+        World world;
+        world.prompts.fileAnswer =
+            ChosenFile {.path = u"/pictures/drawing.png"_s, .format = SaveFormat::Psd};
+        MainWindow window(world.services());
+        window.editor().setActiveLayerOpacity(0.5);
+
+        QSignalSpy saved(&window, &MainWindow::fileSaved);
+        action(window, u"saveAsAction"_s)->trigger();
+        QVERIFY(saved.wait());
+
+        QCOMPARE(world.writer.writtenFormat, std::optional {SaveFormat::Png});
+        QVERIFY(window.isWindowModified());
+        QCOMPARE(window.source().path, std::nullopt);
+        QVERIFY(window.statusBar()->currentMessage().contains(u"PNG"_s));
+    }
+
+    void aSaveThatFailsWarnsAndKeepsTheChanges()
+    {
+        World world;
+        world.writer.answer = std::unexpected(WriteFailure::CouldNotWrite);
+        world.prompts.fileAnswer =
+            ChosenFile {.path = u"/pictures/drawing.psd"_s, .format = SaveFormat::Psd};
+        MainWindow window(world.services());
+        window.editor().setActiveLayerOpacity(0.5);
+
+        QSignalSpy saved(&window, &MainWindow::fileSaved);
+        action(window, u"saveAction"_s)->trigger();
+        QVERIFY(saved.wait());
+
+        QCOMPARE(saved.front().front().toBool(), false);
+        QCOMPARE(world.prompts.warnings.size(), 1);
+        QVERIFY(window.isWindowModified());
+        QCOMPARE(window.source().path, std::nullopt);
+    }
+
+    void closingWithChangesAsksAndCancelKeepsTheWindow()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.show();
+        window.editor().setActiveLayerOpacity(0.5);
+
+        QVERIFY(!window.close());
+        QCOMPARE(world.prompts.askedToSave, QStringList {u"Untitled"_s});
+
+        world.prompts.unsavedAnswer = UnsavedChoice::Discard;
+        QVERIFY(window.close());
+    }
+
+    void closingCanSaveFirst()
+    {
+        World world;
+        world.prompts.unsavedAnswer = UnsavedChoice::Save;
+        world.prompts.fileAnswer =
+            ChosenFile {.path = u"/pictures/drawing.psd"_s, .format = SaveFormat::Psd};
+        MainWindow window(world.services());
+        window.show();
+        window.editor().setActiveLayerOpacity(0.5);
+
+        QSignalSpy saved(&window, &MainWindow::fileSaved);
+        window.close();
+        QVERIFY(saved.wait());
+        QCOMPARE(world.writer.writes, 1);
+        QVERIFY(!window.isVisible());
+    }
+
+    void aFileOpensInANewTabAndThePictureWithChangesStays()
+    {
+        World world;
+        world.reader.answer = ReadPicture {.document = flatPicture(), .loss = ReadLoss::None};
+        MainWindow window(world.services());
+        window.editor().setActiveLayerOpacity(0.5);
+
+        QSignalSpy opened(&window, &MainWindow::fileOpened);
+        window.openFile(u"/pictures/photo.png"_s);
+        QVERIFY(opened.wait());
+
+        QVERIFY(world.prompts.askedToSave.isEmpty());
+        QCOMPARE(window.pictures().count(), std::size_t {2});
+        QCOMPARE(window.pictures().activeIndex(), std::size_t {1});
+        QCOMPARE(tabNames(window), (QStringList {u"Untitled •"_s, u"photo.png"_s}));
+    }
+
+    void aFileTakesThePlaceOfTheUntouchedStartPicture()
+    {
+        World world;
+        world.reader.answer = ReadPicture {.document = flatPicture(), .loss = ReadLoss::None};
+        MainWindow window(world.services());
+        QSignalSpy opened(&window, &MainWindow::fileOpened);
+        window.openFile(u"/pictures/photo.png"_s);
+        QVERIFY(opened.wait());
+        QCOMPARE(window.pictures().count(), std::size_t {1});
+        QCOMPARE(window.editor().picture().width(), 30);
+    }
+
+    void aFileAlreadyOpenComesToTheFront()
+    {
+        World world;
+        world.reader.answer = ReadPicture {.document = flatPicture(), .loss = ReadLoss::None};
+        world.prompts.sizeAnswer = QSize(10, 10);
+        MainWindow window(world.services());
+        QSignalSpy opened(&window, &MainWindow::fileOpened);
+        window.openFile(u"/pictures/photo.png"_s);
+        QVERIFY(opened.wait());
+        action(window, u"newAction"_s)->trigger();
+        world.reader.asked.reset();
+
+        window.openFile(u"/pictures/photo.png"_s);
+
+        QCOMPARE(opened.size(), 2);
+        QCOMPARE(world.reader.asked, std::nullopt);
+        QCOMPARE(window.pictures().count(), std::size_t {2});
+        QCOMPARE(window.pictures().activeIndex(), std::size_t {0});
+    }
+
+    void newAsksTheSizeAndOpensAWhitePictureInANewTab()
+    {
+        World world;
+        world.prompts.sizeAnswer = QSize(640, 480);
+        MainWindow window(world.services());
+        action(window, u"newAction"_s)->trigger();
+
+        QCOMPARE(world.prompts.askedSize, std::optional {QSize(1920, 1080)});
+        QCOMPARE(window.pictures().count(), std::size_t {2});
+        QCOMPARE(window.editor().picture().width(), 640);
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(0, 0),
+            (click::domain::Rgba {.r = 255, .g = 255, .b = 255, .a = 255}));
+    }
+
+    void eachPictureKeepsItsHistoryAndItsZoom()
+    {
+        World world;
+        world.prompts.sizeAnswer = QSize(100, 100);
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.editor().setActiveLayerOpacity(0.5);
+        window.canvas().setZoom(2);
+
+        action(window, u"newAction"_s)->trigger();
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
+        QVERIFY(window.canvas().zoom() != 2);
+
+        action(window, u"previousPictureAction"_s)->trigger();
+        QCOMPARE(window.pictures().activeIndex(), std::size_t {0});
+        QVERIFY(action(window, u"undoAction"_s)->isEnabled());
+        QCOMPARE(window.canvas().zoom(), 2.0);
+
+        action(window, u"nextPictureAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().width(), 100);
+    }
+
+    void choosingATabShowsItsPicture()
+    {
+        World world;
+        world.prompts.sizeAnswer = QSize(100, 100);
+        MainWindow window(world.services());
+        action(window, u"newAction"_s)->trigger();
+        tabs(window)->setCurrentIndex(0);
+        QCOMPARE(window.editor().picture().width(), 1920);
+    }
+
+    void closingAPictureWithChangesAsksAndTheLastLeavesABlankOne()
+    {
+        World world;
+        world.prompts.unsavedAnswer = UnsavedChoice::Discard;
+        MainWindow window(world.services());
+        window.editor().setActiveLayerOpacity(0.5);
+
+        action(window, u"closeAction"_s)->trigger();
+
+        QCOMPARE(world.prompts.askedToSave, QStringList {u"Untitled"_s});
+        QCOMPARE(window.pictures().count(), std::size_t {1});
+        QVERIFY(window.pictures().active().isUntouched());
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
+    }
+
+    void closingATabCanBeCancelled()
+    {
+        World world;
+        world.prompts.sizeAnswer = QSize(10, 10);
+        MainWindow window(world.services());
+        action(window, u"newAction"_s)->trigger();
+        window.editor().setActiveLayerOpacity(0.5);
+
+        Q_EMIT tabs(window)->tabCloseRequested(1);
+
+        QCOMPARE(world.prompts.askedToSave.size(), 1);
+        QCOMPARE(window.pictures().count(), std::size_t {2});
+    }
+
+    void closingTheWindowAsksAboutEachPictureWithChanges()
+    {
+        World world;
+        world.prompts.sizeAnswer = QSize(10, 10);
+        world.prompts.unsavedAnswer = UnsavedChoice::Discard;
+        MainWindow window(world.services());
+        window.show();
+        window.editor().setActiveLayerOpacity(0.5);
+        action(window, u"newAction"_s)->trigger();
+        action(window, u"newAction"_s)->trigger();
+        window.editor().setActiveLayerOpacity(0.5);
+
+        QVERIFY(window.close());
+        QCOMPARE(world.prompts.askedToSave, (QStringList {u"Untitled"_s, u"Untitled"_s}));
+    }
+
+    void aPsdThatDidNotOpenWholeAsksForANewFile()
+    {
+        World world;
+        world.reader.answer = ReadPicture {.document = flatPicture(), .loss = ReadLoss::Flattened};
+        MainWindow window(world.services());
+        QSignalSpy opened(&window, &MainWindow::fileOpened);
+        window.openFile(u"/pictures/art.psd"_s);
+        QVERIFY(opened.wait());
+
+        action(window, u"saveAction"_s)->trigger();
+        QCOMPARE(world.prompts.suggestedNames, QStringList {u"art.psd"_s});
+        QCOMPARE(world.writer.writes, 0);
+    }
+
+    void newLayersAreNumberedAndGoAboveTheActiveOne()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"newLayerAction"_s)->trigger();
+        action(window, u"newLayerAction"_s)->trigger();
+
+        QCOMPARE(layerNames(window), (QStringList {u"Layer 2"_s, u"Layer 1"_s, u"Background"_s}));
+        QCOMPARE(window.editor().history().activeLayer().name, std::string("Layer 2"));
+        QCOMPARE(list(window)->currentRow(), 0);
+    }
+
+    void theLayerMenuOnlyOffersWhatCanBeDone()
+    {
+        World world;
+        const MainWindow window(world.services());
+        QVERIFY(!action(window, u"deleteLayerAction"_s)->isEnabled());
+        QVERIFY(!action(window, u"mergeDownAction"_s)->isEnabled());
+        QVERIFY(!action(window, u"flattenAction"_s)->isEnabled());
+
+        action(window, u"newLayerAction"_s)->trigger();
+        QVERIFY(action(window, u"deleteLayerAction"_s)->isEnabled());
+        QVERIFY(action(window, u"mergeDownAction"_s)->isEnabled());
+        QVERIFY(action(window, u"flattenAction"_s)->isEnabled());
+        QVERIFY(!action(window, u"raiseLayerAction"_s)->isEnabled());
+
+        action(window, u"mergeDownAction"_s)->trigger();
+        QCOMPARE(layerNames(window), QStringList {u"Background"_s});
+    }
+
+    void choosingARowMakesThatLayerActive()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"newLayerAction"_s)->trigger();
+        list(window)->setCurrentRow(1);
+        QCOMPARE(window.editor().history().activeLayer().name, std::string("Background"));
+        QVERIFY(action(window, u"raiseLayerAction"_s)->isEnabled());
+    }
+
+    void theCheckBoxShowsAndHidesTheLayer()
+    {
+        World world;
+        const MainWindow window(world.services());
+        list(window)->item(0)->setCheckState(Qt::Unchecked);
+        QTRY_VERIFY(!window.editor().picture().layers().front().visible);
+        QVERIFY(action(window, u"undoAction"_s)->isEnabled());
+    }
+
+    void aLayerIsRenamedInTheListAndAnEmptyNameGoesBack()
+    {
+        World world;
+        const MainWindow window(world.services());
+        list(window)->item(0)->setText(u"Sky"_s);
+        QTRY_COMPARE(window.editor().picture().layers().front().name, std::string("Sky"));
+
+        list(window)->item(0)->setText(u"  "_s);
+        QTRY_COMPARE(list(window)->item(0)->text(), u"Sky"_s);
+    }
+
+    void theMenuRenamesWithTheNameAsked()
+    {
+        World world;
+        world.prompts.layerNameAnswer = u"Paper"_s;
+        const MainWindow window(world.services());
+        action(window, u"renameLayerAction"_s)->trigger();
+        QCOMPARE(layerNames(window), QStringList {u"Paper"_s});
+    }
+
+    void draggingARowMovesTheLayer()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"newLayerAction"_s)->trigger();
+        action(window, u"newLayerAction"_s)->trigger();
+
+        // a de cima vai para o fundo
+        QVERIFY(list(window)->model()->moveRow({}, 0, {}, 3));
+        QTRY_COMPARE(window.editor().picture().layers().front().name, std::string("Layer 2"));
+        QCOMPARE(layerNames(window), (QStringList {u"Layer 1"_s, u"Background"_s, u"Layer 2"_s}));
+    }
+
+    void opacityAndBlendModeChangeTheActiveLayer()
+    {
+        World world;
+        const MainWindow window(world.services());
+        window.findChild<QSlider *>(u"layerOpacity"_s)->setValue(40);
+        QCOMPARE(window.editor().history().activeLayer().opacity, 0.4);
+
+        auto *blend = window.findChild<QComboBox *>(u"layerBlend"_s);
+        blend->setCurrentIndex(blend->findData(static_cast<int>(click::domain::BlendMode::Screen)));
+        QCOMPARE(window.editor().history().activeLayer().blend, click::domain::BlendMode::Screen);
+    }
+
+    void layerKeysMoveTheLayerAndChooseAnother()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"newLayerAction"_s)->trigger();
+        action(window, u"lowerLayerAction"_s)->trigger();
+        QCOMPARE(layerNames(window), (QStringList {u"Background"_s, u"Layer 1"_s}));
+        action(window, u"layerAboveAction"_s)->trigger();
+        QCOMPARE(window.editor().history().activeLayer().name, std::string("Background"));
+        action(window, u"toggleLayerAction"_s)->trigger();
+        QVERIFY(!window.editor().history().activeLayer().visible);
+    }
+
+    void colorKeysSwapAndResetTheColors()
+    {
+        World world;
+        const MainWindow window(world.services());
+        action(window, u"swapColorsAction"_s)->trigger();
+        QCOMPARE(window.editor().tools().foreground(), white);
+        QCOMPARE(window.editor().tools().background(), black);
+        action(window, u"resetColorsAction"_s)->trigger();
+        QCOMPARE(window.editor().tools().foreground(), black);
+    }
+
+    void digitsSetTheOpacityOfThePaint()
+    {
+        World world;
+        const MainWindow window(world.services());
+        window.findChild<QAction *>(u"opacityAction3"_s)->trigger();
+        QCOMPARE(window.editor().tools().opacity(), 0.3);
+        QCOMPARE(window.editor().tools().pen()->color.a, std::uint8_t {77});
+        QCOMPARE(window.findChild<QSpinBox *>(u"toolOpacity"_s)->value(), 30);
+        window.findChild<QAction *>(u"opacityAction0"_s)->trigger();
+        QCOMPARE(window.editor().tools().opacity(), 1.0);
+    }
+
+    void theOptionsBarChangesTheTool()
+    {
+        World world;
+        const MainWindow window(world.services());
+        window.findChild<QSpinBox *>(u"toolSize"_s)->setValue(40);
+        window.findChild<QSpinBox *>(u"toolHardness"_s)->setValue(25);
+        QCOMPARE(window.editor().tools().size(), 40.0);
+        QCOMPARE(window.editor().tools().hardness(), 0.25);
+        action(window, u"pencilAction"_s)->trigger();
+        QVERIFY(!window.findChild<QSpinBox *>(u"toolHardness"_s)->isEnabled());
+    }
+
+    void aSwatchIsTheForegroundAndARightClickTheBackground()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *red = window.findChild<QToolButton *>(u"swatch3"_s);
+        QTest::mouseClick(red, Qt::LeftButton);
+        QCOMPARE(window.editor().tools().foreground(),
+            (Rgba {.r = 0xED, .g = 0x1C, .b = 0x24, .a = 255}));
+        auto *yellow = window.findChild<QToolButton *>(u"swatch5"_s);
+        QTest::mouseClick(yellow, Qt::RightButton);
+        QCOMPARE(window.editor().tools().background(),
+            (Rgba {.r = 0xFF, .g = 0xF2, .b = 0x00, .a = 255}));
+    }
+
+    void theColorButtonsAskTheSystemPicker()
+    {
+        World world;
+        world.prompts.colorAnswer = Rgba {.r = 1, .g = 2, .b = 3, .a = 255};
+        const MainWindow window(world.services());
+        window.findChild<QToolButton *>(u"backgroundColor"_s)->click();
+        QCOMPARE(window.editor().tools().background(), (Rgba {.r = 1, .g = 2, .b = 3, .a = 255}));
+    }
+
+    void thePickerTakesTheColorThePictureShows()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        action(window, u"pickerAction"_s)->trigger();
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mouseClick(&canvas, Qt::LeftButton, {}, middle);
+        // a folha do começo é branca
+        QCOMPARE(window.editor().tools().foreground(), white);
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
+    }
+
+    void theBucketFillsWithTheForegroundColorAndCanBeUndone()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::mouseClick(window.findChild<QToolButton *>(u"swatch3"_s), Qt::LeftButton);
+        action(window, u"fillAction"_s)->trigger();
+        QVERIFY(!window.findChild<QSpinBox *>(u"toolSize"_s)->isEnabled());
+        QVERIFY(window.findChild<QSpinBox *>(u"toolTolerance"_s)->isEnabled());
+
+        QSignalSpy changed(&window.editor(), &PictureEditor::historyChanged);
+        CanvasView &canvas = window.canvas();
+        QTest::mouseClick(
+            &canvas, Qt::LeftButton, {}, QPoint(canvas.width() / 2, canvas.height() / 2));
+        QVERIFY(changed.wait());
+
+        const Rgba red {.r = 0xED, .g = 0x1C, .b = 0x24, .a = 255};
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(0, 0), red);
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(1919, 1079), red);
+        action(window, u"undoAction"_s)->trigger();
+        QCOMPARE(window.editor().picture().layers().front().pixels.pixel(0, 0), white);
+    }
+
+    void lettersThatShareToolsTakeTurns()
+    {
+        World world;
+        const MainWindow window(world.services());
+        const auto press = [&window](const QString &key) {
+            window.findChild<QAction *>(u"toolKey_"_s + key)->trigger();
+            return window.editor().tools().tool();
+        };
+        QCOMPARE(press(u"U"_s), Tool::Line);
+        QCOMPARE(press(u"U"_s), Tool::Rectangle);
+        QCOMPARE(press(u"U"_s), Tool::Ellipse);
+        QCOMPARE(press(u"B"_s), Tool::Brush);
+        QCOMPARE(press(u"B"_s), Tool::Pencil);
+        QCOMPARE(press(u"G"_s), Tool::Fill);
+        QCOMPARE(press(u"G"_s), Tool::Gradient);
+        QVERIFY(action(window, u"gradientAction"_s)->isChecked());
+    }
+
+    void aRectangleIsDrawnByDraggingAndIsOneStep()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        action(window, u"rectangleAction"_s)->trigger();
+        window.findChild<QCheckBox *>(u"toolFilled"_s)->setChecked(true);
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mousePress(&canvas, Qt::LeftButton, {}, middle);
+        QTest::mouseMove(&canvas, middle + QPoint(30, 20));
+        QTest::mouseMove(&canvas, middle + QPoint(60, 40));
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(60, 40));
+
+        QVERIFY(action(window, u"undoAction"_s)->isEnabled());
+        const auto &pixels = window.editor().picture().layers().front().pixels;
+        // em 100% a figura de 1920 × 1080 fica no meio da vista
+        QCOMPARE(pixels.pixel(960 + 30, 540 + 20), black);
+        QCOMPARE(pixels.pixel(960 + 80, 540 + 20), white);
+    }
+
+    void aGradientFillsTheLayerFromTheForegroundToTheBackground()
+    {
+        World world;
+        MainWindow window(world.services());
+        window.resize(1000, 700);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.canvas().actualSize();
+        action(window, u"gradientAction"_s)->trigger();
+        CanvasView &canvas = window.canvas();
+        const QPoint middle(canvas.width() / 2, canvas.height() / 2);
+        QTest::mousePress(&canvas, Qt::LeftButton, {}, middle - QPoint(100, 0));
+        QTest::mouseMove(&canvas, middle + QPoint(100, 0));
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, middle + QPoint(100, 0));
+
+        QVERIFY(action(window, u"undoAction"_s)->isEnabled());
+        const auto &pixels = window.editor().picture().layers().front().pixels;
+        QCOMPARE(pixels.pixel(0, 0), black);
+        QCOMPARE(pixels.pixel(1919, 1079), white);
+        action(window, u"undoAction"_s)->trigger();
+        QVERIFY(!action(window, u"undoAction"_s)->isEnabled());
     }
 
 private:
@@ -192,6 +760,35 @@ private:
     static QAction *action(const MainWindow &window, const QString &name)
     {
         return window.findChild<QAction *>(name);
+    }
+
+    static QTabBar *tabs(const MainWindow &window)
+    {
+        return window.findChild<QTabBar *>(u"pictureTabs"_s);
+    }
+
+    static QStringList tabNames(const MainWindow &window)
+    {
+        QStringList names;
+        for (int index = 0; index < tabs(window)->count(); ++index) {
+            names << tabs(window)->tabText(index);
+        }
+        return names;
+    }
+
+    static QListWidget *list(const MainWindow &window)
+    {
+        return window.findChild<QListWidget *>(u"layerList"_s);
+    }
+
+    // como o painel mostra: a de cima primeiro
+    static QStringList layerNames(const MainWindow &window)
+    {
+        QStringList names;
+        for (int row = 0; row < list(window)->count(); ++row) {
+            names << list(window)->item(row)->text();
+        }
+        return names;
     }
 };
 

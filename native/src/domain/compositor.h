@@ -12,6 +12,9 @@ namespace click::domain {
 // camada pinta, fica transparente. area precisa caber na figura.
 [[nodiscard]] RgbaImage composite(const Document &document, const PixelRect &area);
 
+// A cor que a figura mostra no pixel (x, y), que precisa estar dentro dela.
+[[nodiscard]] Rgba shownAt(const Document &document, int x, int y);
+
 // A figura inteira numa folha só.
 [[nodiscard]] RgbaImage flattened(const Document &document);
 

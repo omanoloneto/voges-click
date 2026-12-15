@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QTest>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
@@ -197,6 +198,53 @@ private Q_SLOTS:
         stroke.paint(image, 100, 200, stroke.bounds());
         QCOMPARE(image.pixel(10, 10), argb(0xFFFF0000U));
         QCOMPARE(image.pixel(0, 0).a, std::uint8_t {0});
+    }
+
+    void lighterPressurePaintsThinnerAndFainter()
+    {
+        const Pen pen {.kind = PenKind::Brush, .color = argb(0xFF000000U), .width = 20};
+        const auto alphaAt = [&pen](double pressure, int x, int y) {
+            RgbaImage image(100, 60);
+            PenStroke stroke(pen, {.x = 10, .y = 30}, pressure);
+            static_cast<void>(stroke.add({.x = 90, .y = 30}, pressure));
+            stroke.paint(image, 0, 0, stroke.bounds());
+            return image.pixel(x, y).a;
+        };
+        QCOMPARE(alphaAt(1, 50, 30), std::uint8_t {255});
+        QCOMPARE(alphaAt(0.5, 50, 30), std::uint8_t {128});
+        // 7 px do meio: dentro da largura toda, fora da metade dela
+        QCOMPARE(alphaAt(1, 50, 37), std::uint8_t {255});
+        QCOMPARE(alphaAt(0.5, 50, 37), std::uint8_t {0});
+    }
+
+    void pressureChangesLittleByLittleBetweenTwoPoints()
+    {
+        RgbaImage image(100, 60);
+        PenStroke stroke({.kind = PenKind::Brush, .color = argb(0xFF000000U), .width = 20},
+            {.x = 10, .y = 30}, 0.2);
+        static_cast<void>(stroke.add({.x = 90, .y = 30}, 1));
+        stroke.paint(image, 0, 0, stroke.bounds());
+        QVERIFY(image.pixel(20, 30).a < image.pixel(50, 30).a);
+        QVERIFY(image.pixel(50, 30).a < image.pixel(85, 30).a);
+        // o centro do pixel fica a 40,5 dos 80 px: pressão 0,605
+        QCOMPARE(image.pixel(50, 30).a, std::uint8_t {154});
+    }
+
+    void fullPressurePaintsWhatTheMousePaints()
+    {
+        const Pen pen {
+            .kind = PenKind::Brush, .color = argb(0xFF204060U), .width = 14, .hardness = 0.3};
+        RgbaImage mouse(100, 100);
+        RgbaImage tablet(100, 100);
+        PenStroke byMouse(pen, wavy().front());
+        PenStroke byTablet(pen, wavy().front(), 1);
+        for (std::size_t at = 1; at < wavy().size(); ++at) {
+            static_cast<void>(byMouse.add(wavy()[at]));
+            static_cast<void>(byTablet.add(wavy()[at], 1));
+        }
+        byMouse.paint(mouse, 0, 0, byMouse.bounds());
+        byTablet.paint(tablet, 0, 0, byTablet.bounds());
+        QVERIFY(std::ranges::equal(mouse.bytes(), tablet.bytes()));
     }
 };
 
