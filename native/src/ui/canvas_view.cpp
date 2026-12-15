@@ -530,6 +530,15 @@ void CanvasView::showPicture(const domain::Document &picture)
     update();
 }
 
+void CanvasView::restoreViewport(const Viewport &viewport)
+{
+    m_viewport = viewport;
+    // a janela pode ter mudado de tamanho desde então
+    m_viewport.setView(width(), height());
+    Q_EMIT zoomChanged(m_viewport.zoom());
+    update();
+}
+
 void CanvasView::updatePicture(const domain::Document &picture)
 {
     if (!m_picture.has_value() || picture.width() != m_picture->width()

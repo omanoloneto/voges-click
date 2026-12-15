@@ -1,6 +1,7 @@
 #include "application/paint_stroke.h"
 
-#include "domain/picture_limits.h"
+#include "application/tile_painting.h"
+#include "domain/layer_room.h"
 
 #include <cassert>
 #include <optional>
@@ -8,22 +9,7 @@
 
 namespace click::application {
 
-namespace {
-
 using domain::PixelRect;
-
-// A área que a camada passa a ocupar: a dela mais a da figura. Uma camada que
-// assim passaria do tamanho máximo fica só com a parte dentro da figura.
-PixelRect roomFor(const domain::Layer &layer, const PixelRect &picture)
-{
-    const PixelRect both = layer.bounds().united(picture);
-    if (!domain::isValidPictureSize(both.width(), both.height())) {
-        return picture;
-    }
-    return both;
-}
-
-} // namespace
 
 PaintStroke::PaintStroke(PictureHistory &history, Workers &workers, const domain::Pen &pen,
     domain::Point start, double pressure)
@@ -38,11 +24,7 @@ PaintStroke::PaintStroke(PictureHistory &history, Workers &workers, const domain
     }
     const PixelRect picture {
         .left = 0, .top = 0, .right = m_preview.width(), .bottom = m_preview.height()};
-    const PixelRect room = roomFor(m_before, picture);
-    m_before.pixels =
-        m_before.pixels.resized(room.translated(-m_before.offsetX, -m_before.offsetY));
-    m_before.offsetX = room.left;
-    m_before.offsetY = room.top;
+    m_before = domain::grownTo(m_before, domain::roomFor(m_before, picture));
     m_live = m_before;
     m_stroke.emplace(pen, start, pressure);
     m_started = paintArea(m_stroke->bounds());
@@ -67,38 +49,12 @@ std::optional<PixelRect> PaintStroke::paintArea(const PixelRect &area)
     if (inside.isEmpty()) {
         return std::nullopt;
     }
-    // o traço é pintado do zero sobre os pixels de antes dele: assim um
-    // movimento não pinta de novo por cima do anterior. Cada tile da camada que
-    // a área toca é um pedaço, pintado ao mesmo tempo que os outros.
-    const PixelRect local = inside.translated(-m_before.offsetX, -m_before.offsetY);
-    std::vector<PixelRect> pieces;
-    const auto first = [](int value) {
-        return value - (((value % domain::tileSize) + domain::tileSize) % domain::tileSize);
-    };
-    for (int top = first(local.top); top < local.bottom; top += domain::tileSize) {
-        for (int left = first(local.left); left < local.right; left += domain::tileSize) {
-            const PixelRect piece = local.intersected({.left = left,
-                .top = top,
-                .right = left + domain::tileSize,
-                .bottom = top + domain::tileSize});
-            if (!piece.isEmpty()) {
-                pieces.push_back(piece);
-            }
-        }
-    }
-    std::vector<std::optional<domain::RgbaImage>> patches(pieces.size());
-    m_workers.run(pieces.size(), [this, &pieces, &patches](std::size_t index) {
-        const PixelRect &piece = pieces[index];
-        domain::RgbaImage patch = m_before.pixels.region(piece);
-        const PixelRect inPicture = piece.translated(m_before.offsetX, m_before.offsetY);
-        m_stroke->paint(patch, inPicture.left, inPicture.top, inPicture);
-        patches[index] = std::move(patch);
-    });
-    for (std::size_t index = 0; index < pieces.size(); ++index) {
-        if (const auto &patch = patches[index]; patch.has_value()) {
-            m_live.pixels = m_live.pixels.patched(*patch, pieces[index].left, pieces[index].top);
-        }
-    }
+    // o traço é pintado do zero sobre os pixels de antes dele: assim um movimento não pinta de novo
+    // por cima do anterior
+    repaint(m_before, m_live, inside, m_workers,
+        [this](domain::RgbaImage &pixels, int left, int top, const PixelRect &part) {
+            m_stroke->paint(pixels, left, top, part);
+        });
     m_preview = m_preview.replacing(m_live);
     return inside;
 }

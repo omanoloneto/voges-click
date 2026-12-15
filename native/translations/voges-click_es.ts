@@ -23,6 +23,41 @@
         <source>Name:</source>
         <translation>Nombre:</translation>
     </message>
+    <message>
+        <source>New picture</source>
+        <translation>Nueva imagen</translation>
+    </message>
+    <message>
+        <source>Width:</source>
+        <translation>Ancho:</translation>
+    </message>
+    <message>
+        <source>Height:</source>
+        <translation>Alto:</translation>
+    </message>
+</context>
+<context>
+    <name>click::ui::ColorPanel</name>
+    <message>
+        <source>Colors</source>
+        <translation>Colores</translation>
+    </message>
+    <message>
+        <source>Foreground color</source>
+        <translation>Color frontal</translation>
+    </message>
+    <message>
+        <source>Background color</source>
+        <translation>Color de fondo</translation>
+    </message>
+    <message>
+        <source>Swap colors (X)</source>
+        <translation>Intercambiar colores (X)</translation>
+    </message>
+    <message>
+        <source>Click: foreground. Right click: background.</source>
+        <translation>Clic: frontal. Clic derecho: fondo.</translation>
+    </message>
 </context>
 <context>
     <name>click::ui::LayersPanel</name>
@@ -122,8 +157,24 @@
         <translation>&amp;Archivo</translation>
     </message>
     <message>
+        <source>&amp;New…</source>
+        <translation>&amp;Nuevo…</translation>
+    </message>
+    <message>
         <source>&amp;Open…</source>
         <translation>&amp;Abrir…</translation>
+    </message>
+    <message>
+        <source>&amp;Close</source>
+        <translation>Ce&amp;rrar</translation>
+    </message>
+    <message>
+        <source>Ne&amp;xt picture</source>
+        <translation>Imagen &amp;siguiente</translation>
+    </message>
+    <message>
+        <source>Pre&amp;vious picture</source>
+        <translation>Imagen a&amp;nterior</translation>
     </message>
     <message>
         <source>&amp;Save</source>
@@ -208,6 +259,38 @@
     <message>
         <source>&amp;Harder brush</source>
         <translation>Pincel más &amp;duro</translation>
+    </message>
+    <message>
+        <source>&amp;Color picker</source>
+        <translation>Selector de &amp;color</translation>
+    </message>
+    <message>
+        <source>Paint b&amp;ucket</source>
+        <translation>Bo&amp;te de pintura</translation>
+    </message>
+    <message>
+        <source>&amp;Gradient</source>
+        <translation>De&amp;gradado</translation>
+    </message>
+    <message>
+        <source>L&amp;ine</source>
+        <translation>Lí&amp;nea</translation>
+    </message>
+    <message>
+        <source>&amp;Rectangle</source>
+        <translation>Rectángul&amp;o</translation>
+    </message>
+    <message>
+        <source>Elli&amp;pse</source>
+        <translation>&amp;Elipse</translation>
+    </message>
+    <message>
+        <source>S&amp;wap colors</source>
+        <translation>&amp;Intercambiar colores</translation>
+    </message>
+    <message>
+        <source>&amp;Default colors</source>
+        <translation>Colores p&amp;redeterminados</translation>
     </message>
     <message>
         <source>&amp;Layer</source>
@@ -316,6 +399,33 @@
     <message>
         <source>A flat %1 copy was saved. Save as PSD to keep the layers.</source>
         <translation>Se guardó una copia acoplada en %1. Guarda como PSD para conservar las capas.</translation>
+    </message>
+</context>
+<context>
+    <name>click::ui::ToolOptionsBar</name>
+    <message>
+        <source>Tool options</source>
+        <translation>Opciones de la herramienta</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Tamaño</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacidad</translation>
+    </message>
+    <message>
+        <source>Hardness</source>
+        <translation>Dureza</translation>
+    </message>
+    <message>
+        <source>Tolerance</source>
+        <translation>Tolerancia</translation>
+    </message>
+    <message>
+        <source>Filled</source>
+        <translation>Rellena</translation>
     </message>
 </context>
 </TS>

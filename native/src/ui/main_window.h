@@ -1,10 +1,13 @@
 #pragma once
 
 #include "application/interface_language.h"
+#include "application/open_pictures.h"
 #include "application/picture_file.h"
 #include "application/picture_history.h"
 #include "application/picture_source.h"
+#include "application/tool_settings.h"
 #include "application/workers.h"
+#include "ui/viewport.h"
 
 #include <QFutureWatcher>
 #include <QMainWindow>
@@ -12,13 +15,19 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <memory>
 #include <optional>
+#include <set>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 class QAction;
 class QActionGroup;
 class QCloseEvent;
 class QLabel;
 class QMenu;
+class QTabBar;
 
 namespace click::application {
 class LanguageChoice;
@@ -27,6 +36,7 @@ class LanguageChoice;
 namespace click::ui {
 
 class CanvasView;
+class ColorPanel;
 class InterfaceTranslator;
 class LayersPanel;
 class PictureEditor;
@@ -51,11 +61,21 @@ public:
     [[nodiscard]] CanvasView &canvas() const noexcept { return *m_canvas; }
     [[nodiscard]] PictureEditor &editor() const noexcept { return *m_editor; }
 
-    [[nodiscard]] const application::PictureSource &source() const noexcept { return m_source; }
+    [[nodiscard]] const application::OpenPictures &pictures() const noexcept { return *m_pictures; }
+    [[nodiscard]] const application::PictureSource &source() const noexcept
+    {
+        return m_pictures->active().source;
+    }
 
-    // Abre o arquivo fora da thread da interface; a figura aparece quando chega. Uma figura com
-    // alterações pergunta antes se deve salvá-las.
+    // Abre o arquivo fora da thread da interface, numa aba nova; a figura aparece quando chega.
+    // Um arquivo que já está aberto só vem para a frente.
     void openFile(const QString &path);
+    // Uma figura sem arquivo, como um arquivo aberto: no lugar da do começo ou numa aba nova.
+    void openPicture(domain::Document picture);
+    // Pergunta o tamanho e abre uma figura branca numa aba nova.
+    void newPicture();
+    // Pergunta antes, se a figura tem alterações.
+    void closePicture(std::size_t index);
     // Gravam fora da thread da interface; then recebe se o arquivo foi gravado.
     void save(const std::function<void(bool)> &then = {});
     void saveAs(const std::function<void(bool)> &then = {});
@@ -85,11 +105,21 @@ private:
     void chooseFile();
     void startOpening(const QString &path);
     void showOpened(const QString &path, const Opened &opened);
+    // A figura da frente vai para o editor, com o zoom e o lugar em que estava.
+    void showActive();
+    // A figura saiu da lista: nada aqui pode continuar apontando para ela.
+    void forget(const application::OpenPicture *picture);
+    void refreshTabs();
     void write(const application::SaveLocation &location, std::function<void(bool)> then);
     void showWritten(const Written &written);
-    // Segue com proceed quando a figura pode ir embora: salva, ou a pessoa abriu mão dela.
+    // Segue com proceed quando a figura da frente pode ir embora: salva, ou a pessoa abriu mão.
     void confirmDiscard(const std::function<void()> &proceed);
-    [[nodiscard]] QString pictureName() const;
+    // O mesmo para cada figura com alterações, mostrando cada uma antes; given são as já
+    // resolvidas.
+    void confirmDiscardAll(const std::function<void()> &proceed,
+        const std::shared_ptr<std::set<const application::OpenPicture *>> &given);
+    [[nodiscard]] static QString pictureName(const application::OpenPicture &picture);
+    [[nodiscard]] static domain::Document blankPicture(int width, int height);
     void showStatus();
     void refreshHistory();
 
@@ -98,16 +128,22 @@ private:
     const application::PictureReader &m_reader;
     const application::PictureWriter &m_writer;
     Prompts &m_prompts;
-    application::PictureSource m_source;
+    std::unique_ptr<application::OpenPictures> m_pictures;
+    // a figura que o editor mostra; difere da da frente só durante a troca
+    const application::OpenPicture *m_shown = nullptr;
+    // o zoom e o lugar de cada figura que não está na frente
+    std::unordered_map<const application::OpenPicture *, Viewport> m_views;
+    QTabBar *m_tabs = nullptr;
+    bool m_refreshingTabs = false;
     CanvasView *m_canvas = nullptr;
     PictureEditor *m_editor = nullptr;
     LayersPanel *m_layersPanel = nullptr;
-    // para o nome das camadas novas: "Camada 1", "Camada 2"...
-    int m_layersAdded = 0;
+    ColorPanel *m_colorPanel = nullptr;
     QFutureWatcher<Opened> *m_opening = nullptr;
     QString m_openingPath;
     QFutureWatcher<Written> *m_saving = nullptr;
     application::SaveLocation m_savingTo;
+    application::OpenPicture *m_savingPicture = nullptr;
     std::uint64_t m_savingRevision = 0;
     bool m_savingEverything = false;
     std::function<void(bool)> m_afterSave;
@@ -131,7 +167,11 @@ private:
     QAction *m_layerAboveAction = nullptr;
     QAction *m_layerBelowAction = nullptr;
     QAction *m_toggleLayerAction = nullptr;
+    QAction *m_newAction = nullptr;
     QAction *m_openAction = nullptr;
+    QAction *m_closeAction = nullptr;
+    QAction *m_nextPictureAction = nullptr;
+    QAction *m_previousPictureAction = nullptr;
     QAction *m_saveAction = nullptr;
     QAction *m_saveAsAction = nullptr;
     QAction *m_undoAction = nullptr;
@@ -147,6 +187,15 @@ private:
     QAction *m_largerAction = nullptr;
     QAction *m_softerAction = nullptr;
     QAction *m_harderAction = nullptr;
+    QAction *m_pickerAction = nullptr;
+    QAction *m_fillAction = nullptr;
+    QAction *m_gradientAction = nullptr;
+    QAction *m_lineAction = nullptr;
+    QAction *m_rectangleAction = nullptr;
+    QAction *m_ellipseAction = nullptr;
+    std::vector<std::pair<QAction *, application::Tool>> m_toolActions;
+    QAction *m_swapColorsAction = nullptr;
+    QAction *m_resetColorsAction = nullptr;
     QMenu *m_languageMenu = nullptr;
     QActionGroup *m_languageGroup = nullptr;
     QAction *m_systemLanguageAction = nullptr;

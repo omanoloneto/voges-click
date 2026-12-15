@@ -6,6 +6,7 @@
 #include "application/interface_language.h"
 #include "application/language_choice.h"
 #include "application/language_store.h"
+#include "application/tool_settings.h"
 #include "domain/compositor.h"
 #include "infrastructure/thread_pool_workers.h"
 #include "large_picture_builder.h"
@@ -113,6 +114,21 @@ public:
         static_cast<void>(parent);
         static_cast<void>(title);
         static_cast<void>(message);
+    }
+
+    [[nodiscard]] std::optional<domain::Rgba> askColor(
+        QWidget *parent, domain::Rgba initial) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(initial);
+        return std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<QSize> askPictureSize(QWidget *parent, QSize initial) override
+    {
+        static_cast<void>(parent);
+        static_cast<void>(initial);
+        return std::nullopt;
     }
 
     [[nodiscard]] std::optional<QString> askLayerName(
@@ -269,37 +285,39 @@ void strokes(Bench &bench, const std::string &at, double span, int background, i
     struct Kind {
         std::string name;
         int layer;
-        domain::PenKind kind;
+        application::Tool tool;
         double size;
         double hardness;
     };
     const std::vector<Kind> kinds {
         {.name = "brush 40 px soft, small layer",
             .layer = small,
-            .kind = domain::PenKind::Brush,
+            .tool = application::Tool::Brush,
             .size = 40,
             .hardness = 0},
         {.name = "brush 400 px soft, large layer",
             .layer = large,
-            .kind = domain::PenKind::Brush,
+            .tool = application::Tool::Brush,
             .size = 400,
             .hardness = 0},
         {.name = "pencil 12 px, background",
             .layer = background,
-            .kind = domain::PenKind::Pencil,
+            .tool = application::Tool::Pencil,
             .size = 12,
             .hardness = 1},
         {.name = "eraser 80 px hard, background",
             .layer = background,
-            .kind = domain::PenKind::Eraser,
+            .tool = application::Tool::Eraser,
             .size = 80,
             .hardness = 1},
     };
     for (const Kind &kind : kinds) {
         bench.editor().setActiveLayer(kind.layer);
-        bench.editor().setTool(kind.kind);
-        bench.editor().setSize(kind.size);
-        bench.editor().setHardness(kind.hardness);
+        bench.editor().changeTools([&kind](application::ToolSettings &tools) {
+            tools.setTool(kind.tool);
+            tools.setSize(kind.size);
+            tools.setHardness(kind.hardness);
+        });
         bench.step(at + " " + kind.name + ": stroke", [&] { bench.stroke(middle, span, 60); });
         bench.step(at + " " + kind.name + ": commit", [&] {
             bench.release(middle);
@@ -433,7 +451,7 @@ int run(int argc, char **argv)
         window.height(), window.devicePixelRatio(), picture.layers().size(), groups.size())
             .c_str());
     bench.step("open the picture", [&] {
-        bench.editor().open(picture);
+        window.openPicture(picture);
         bench.settle();
     });
     bench.centerOn(middle);
