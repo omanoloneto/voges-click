@@ -3,6 +3,7 @@
 
 #include <QTest>
 
+#include <array>
 #include <optional>
 #include <set>
 
@@ -70,6 +71,53 @@ private Q_SLOTS:
         QCOMPARE(pixels.pixel(256, 256), red);
         QCOMPARE(pixels.pixel(249, 250), white);
         QCOMPARE(pixels.pixel(522, 2), blue);
+    }
+
+    void anImportSharesMatchingTilesAndAnEditSeparatesOnlyOne()
+    {
+        RgbaImage source = plain(4 * tileSize, tileSize, white);
+        for (int column = 0; column < 4; ++column) {
+            source.setPixel(column * tileSize + 13, 27, blue);
+        }
+        source.setPixel(2 * tileSize - 1, tileSize - 1, red);
+        const TiledImage image = TiledImage::fromImage(source);
+
+        const auto tiles = image.tiles();
+        QCOMPARE(tiles.size(), std::size_t {4});
+        QCOMPARE(tiles[0], tiles[2]);
+        QCOMPARE(tiles[0], tiles[3]);
+        QVERIFY(tiles[0] != tiles[1]);
+        QVERIFY(image.toImage() == source);
+
+        const auto edited = image.patched(plain(1, 1, red), 2 * tileSize + 13, 27);
+        QCOMPARE(sameTiles(image, edited), (std::vector {true, true, false, true}));
+        QCOMPARE(edited.pixel(13, 27), blue);
+        QCOMPARE(edited.pixel(2 * tileSize + 13, 27), red);
+        QVERIFY(image.toImage() == source);
+    }
+
+    void importingRgbaIgnoresPaddingAtTheEndOfEachRow()
+    {
+        constexpr std::array<std::uint8_t, 16> rows {
+            255, 0, 0, 255, 1, 2, 3, 4, 0, 0, 255, 255, 5, 6, 7, 8};
+        const TiledImage image = TiledImage::fromRgba(1, 2, rows, 8);
+        QCOMPARE(image.pixel(0, 0), red);
+        QCOMPARE(image.pixel(0, 1), blue);
+        QCOMPARE(image.tiles().front()->pixel(1, 0), clear);
+    }
+
+    void anImportSkipsTransparentTilesAndSharesMatchingEdges()
+    {
+        RgbaImage source(2 * tileSize + 1, 2 * tileSize);
+        source.setPixel(2 * tileSize, 0, red);
+        source.setPixel(2 * tileSize, tileSize, red);
+
+        const TiledImage image = TiledImage::fromImage(source);
+
+        const auto tiles = image.tiles();
+        QCOMPARE(tiles.size(), std::size_t {2});
+        QCOMPARE(tiles[0], tiles[1]);
+        QVERIFY(image.toImage() == source);
     }
 
     void aPatchMakesAgainOnlyTheTilesItTouches()
@@ -282,6 +330,22 @@ private Q_SLOTS:
         QCOMPARE(placed.front().left, 256 + 10);
         QCOMPARE(placed.front().top, 0);
         QCOMPARE(placed.front().tile->pixel(300 + 10 - placed.front().left, 10), red);
+    }
+
+    void replacingOneShiftedTileSharesTheOthers()
+    {
+        const TiledImage before =
+            TiledImage::filled(512, 256, white).resized({.left = 10, .right = 512, .bottom = 256});
+        auto tiles = before.placedTiles();
+        tiles.resize(1);
+        QCOMPARE(tiles.front().left, -10);
+        auto first = std::make_shared<Tile>(*tiles.front().tile);
+        first->setPixel(10, 0, red);
+        tiles.front().tile = first;
+        const TiledImage after = before.withTiles(tiles);
+        QCOMPARE(after.pixel(0, 0), red);
+        QCOMPARE(before.pixel(0, 0), white);
+        QCOMPARE(after.tiles().back(), before.tiles().back());
     }
 
     void aPlacedTileKeepsItsPixelsAfterTheImageIsGone()

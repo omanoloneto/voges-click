@@ -2,6 +2,13 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="pt" sourcelanguage="en">
 <context>
+    <name>Panels</name>
+    <message>
+        <source>Close panel</source>
+        <translation>Fechar painel</translation>
+    </message>
+</context>
+<context>
     <name>Prompts</name>
     <message>
         <source>Do you want to save the changes to “%1”?</source>
@@ -69,6 +76,53 @@
     </message>
 </context>
 <context>
+    <name>click::ui::AdjustmentDialog</name>
+    <message>
+        <source>Brightness and contrast</source>
+        <translation>Brilho e contraste</translation>
+    </message>
+    <message>
+        <source>Brightness</source>
+        <translation>Brilho</translation>
+    </message>
+    <message>
+        <source>Contrast</source>
+        <translation>Contraste</translation>
+    </message>
+    <message>
+        <source>Hue and saturation</source>
+        <translation>Matiz e saturação</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Matiz</translation>
+    </message>
+    <message>
+        <source>Saturation</source>
+        <translation>Saturação</translation>
+    </message>
+    <message>
+        <source>Invert colors</source>
+        <translation>Inverter cores</translation>
+    </message>
+    <message>
+        <source>Grayscale</source>
+        <translation>Tons de cinza</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Aplicar</translation>
+    </message>
+    <message>
+        <source>Not enough memory for this adjustment.</source>
+        <translation>Memória insuficiente para aplicar este ajuste.</translation>
+    </message>
+</context>
+<context>
     <name>click::ui::ColorPanel</name>
     <message>
         <source>Colors</source>
@@ -89,6 +143,13 @@
     <message>
         <source>Click: foreground. Right click: background.</source>
         <translation>Clique: primeiro plano. Clique direito: fundo.</translation>
+    </message>
+</context>
+<context>
+    <name>click::ui::LayerDelegate</name>
+    <message>
+        <source>Layer %1</source>
+        <translation>Camada %1</translation>
     </message>
 </context>
 <context>
@@ -173,6 +234,10 @@
         <source>Blend mode</source>
         <translation>Modo de mesclagem</translation>
     </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
 </context>
 <context>
     <name>click::ui::MainWindow</name>
@@ -183,6 +248,14 @@
     <message>
         <source>Layer %1</source>
         <translation>Camada %1</translation>
+    </message>
+    <message>
+        <source>Voges Updater</source>
+        <translation>Voges Updater</translation>
+    </message>
+    <message>
+        <source>Could not open Voges Updater. You can download the update instead.</source>
+        <translation>Não foi possível abrir o Voges Updater. Você pode baixar a atualização manualmente.</translation>
     </message>
     <message>
         <source>There is no picture to paste.</source>
@@ -401,6 +474,26 @@
         <translation>Co&amp;lar</translation>
     </message>
     <message>
+        <source>&amp;Adjustments</source>
+        <translation>&amp;Ajustes</translation>
+    </message>
+    <message>
+        <source>&amp;Brightness and contrast…</source>
+        <translation>&amp;Brilho e contraste…</translation>
+    </message>
+    <message>
+        <source>&amp;Hue and saturation…</source>
+        <translation>&amp;Matiz e saturação…</translation>
+    </message>
+    <message>
+        <source>&amp;Invert colors</source>
+        <translation>&amp;Inverter cores</translation>
+    </message>
+    <message>
+        <source>&amp;Grayscale</source>
+        <translation>&amp;Tons de cinza</translation>
+    </message>
+    <message>
         <source>&amp;Image</source>
         <translation>&amp;Imagem</translation>
     </message>
@@ -501,10 +594,6 @@
         <translation>Sem título</translation>
     </message>
     <message>
-        <source>%1 px, hardness %2%  ·  %3%</source>
-        <translation>%1 px, dureza %2%  ·  %3%</translation>
-    </message>
-    <message>
         <source>Open picture</source>
         <translation>Abrir imagem</translation>
     </message>
@@ -523,6 +612,14 @@
     <message>
         <source>This picture is too large to open.</source>
         <translation>Esta imagem é grande demais para abrir.</translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation>%1%</translation>
+    </message>
+    <message>
+        <source>%1 × %2 px</source>
+        <translation>%1 × %2 px</translation>
     </message>
     <message>
         <source>The file could not be read.</source>
@@ -574,6 +671,49 @@
     <message>
         <source>Filled</source>
         <translation>Preenchida</translation>
+    </message>
+</context>
+<context>
+    <name>click::ui::UpdateButton</name>
+    <message>
+        <source>Checking for updates…</source>
+        <translation>Buscando atualizações…</translation>
+    </message>
+    <message>
+        <source>Opening Voges Updater…</source>
+        <translation>Abrindo o Voges Updater…</translation>
+    </message>
+    <message>
+        <source>Up to date</source>
+        <translation>Atualizado</translation>
+    </message>
+    <message>
+        <source>Voges Click %1. Check again.</source>
+        <translation>Voges Click %1. Verificar novamente.</translation>
+    </message>
+    <message>
+        <source>Check for updates</source>
+        <translation>Buscar atualizações</translation>
+    </message>
+    <message>
+        <source>Could not check for updates. Try again.</source>
+        <translation>Não foi possível buscar atualizações. Tente novamente.</translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation>Atualizar para %1</translation>
+    </message>
+    <message>
+        <source>Close the editor and open Voges Updater</source>
+        <translation>Fechar o editor e abrir o Voges Updater</translation>
+    </message>
+    <message>
+        <source>Download %1</source>
+        <translation>Baixar %1</translation>
+    </message>
+    <message>
+        <source>Open the Voges Click download page</source>
+        <translation>Abrir a página de download do Voges Click</translation>
     </message>
 </context>
 </TS>

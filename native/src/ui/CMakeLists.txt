@@ -1,12 +1,18 @@
 qt_add_library(click_ui STATIC
+    adjustment_dialog.cpp
+    adjustment_dialog.h
     canvas_view.cpp
     canvas_view.h
     color_panel.cpp
     color_panel.h
     dialog_prompts.cpp
     dialog_prompts.h
+    editor_style.cpp
+    editor_style.h
     interface_translator.cpp
     interface_translator.h
+    layer_delegate.cpp
+    layer_delegate.h
     layers_panel.cpp
     layers_panel.h
     main_window.cpp
@@ -16,10 +22,14 @@ qt_add_library(click_ui STATIC
     prompts.h
     selection_overlay.cpp
     selection_overlay.h
+    system_open.cpp
+    system_open.h
     tool_icons.cpp
     tool_icons.h
     tool_options_bar.cpp
     tool_options_bar.h
+    update_button.cpp
+    update_button.h
     viewport.cpp
     viewport.h
 )

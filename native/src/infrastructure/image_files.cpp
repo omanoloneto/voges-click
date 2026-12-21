@@ -5,7 +5,6 @@
 #include "domain/picture_limits.h"
 #include "infrastructure/psd_reader.h"
 #include "infrastructure/psd_writer.h"
-#include "infrastructure/qimage_pixels.h"
 #include "infrastructure/tga_reader.h"
 
 #include <QBuffer>
@@ -77,12 +76,13 @@ QImage toQImage(const RgbaImage &pixels, bool overWhite)
     return image;
 }
 
-ReadPicture flatPicture(const RgbaImage &pixels, ReadLoss loss)
+ReadPicture flatPicture(domain::TiledImage pixels, ReadLoss loss)
 {
+    const int width = pixels.width();
+    const int height = pixels.height();
     std::vector<domain::Layer> layers;
-    layers.push_back({.id = 1, .name = {}, .pixels = domain::TiledImage::fromImage(pixels)});
-    return {.document = domain::Document(pixels.width(), pixels.height(), std::move(layers)),
-        .loss = loss};
+    layers.push_back({.id = 1, .name = {}, .pixels = std::move(pixels)});
+    return {.document = domain::Document(width, height, std::move(layers)), .loss = loss};
 }
 
 const char *qtFormatName(SaveFormat format)
@@ -146,12 +146,21 @@ std::expected<ReadPicture, ReadFailure> ImageFileReader::read(std::span<const st
     if (size.width() > domain::maxPictureSide || size.height() > domain::maxPictureSide) {
         return Failure(ReadFailure::TooLarge);
     }
-    const QImage image = reader.read();
+    QImage image = reader.read();
     if (!image.isNull()) {
         if (!domain::isValidPictureSize(image.width(), image.height())) {
             return Failure(ReadFailure::TooLarge);
         }
-        return flatPicture(rgbaOf(image), loss);
+        // O Qt pode converter no lugar. Cortar desses bytes direto para os
+        // tiles evita outra cópia do tamanho da foto inteira.
+        image.convertTo(QImage::Format_RGBA8888);
+        if (image.isNull() || image.format() != QImage::Format_RGBA8888) {
+            return Failure(ReadFailure::TooLarge);
+        }
+        const std::span pixels(image.constBits(), static_cast<std::size_t>(image.sizeInBytes()));
+        return flatPicture(domain::TiledImage::fromRgba(image.width(), image.height(), pixels,
+                               static_cast<std::size_t>(image.bytesPerLine())),
+            loss);
     }
     if (psd) {
         return Failure(ReadFailure::Unsupported);
@@ -161,7 +170,7 @@ std::expected<ReadPicture, ReadFailure> ImageFileReader::read(std::span<const st
     if (!tga.has_value()) {
         return Failure(tga.error());
     }
-    return flatPicture(*tga, ReadLoss::None);
+    return flatPicture(domain::TiledImage::fromImage(*tga), ReadLoss::None);
 }
 
 std::expected<std::vector<std::uint8_t>, WriteFailure> ImageFileWriter::write(

@@ -43,8 +43,24 @@ spanish.ImageTypeName=Imagen de Voges Click
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+#ifdef NativeBundle
+[InstallDelete]
+Type: files; Name: "{app}\flutter_windows.dll"
+Type: files; Name: "{app}\pasteboard_plugin.dll"
+Type: files; Name: "{app}\screen_retriever_windows_plugin.dll"
+Type: files; Name: "{app}\url_launcher_windows_plugin.dll"
+Type: files; Name: "{app}\window_manager_plugin.dll"
+Type: files; Name: "{app}\data\app.so"
+Type: files; Name: "{app}\data\icudtl.dat"
+Type: filesandordirs; Name: "{app}\data\flutter_assets"
+#endif
+
 [Files]
+#ifdef NativeBundle
+Source: "{#NativeBundle}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#else
 Source: "..\..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 
 [Icons]
 Name: "{autoprograms}\Voges Click"; Filename: "{app}\{#AppExe}"

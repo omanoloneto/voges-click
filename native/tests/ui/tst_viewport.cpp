@@ -48,6 +48,21 @@ private Q_SLOTS:
         QVERIFY(near(view.toPicture({.x = 524, .y = 424}), {.x = 1000, .y = 400}));
     }
 
+    void fitFollowsTheViewUntilAnExplicitZoomEvenAtTheSameScale()
+    {
+        Viewport view;
+        view.setPicture(1000, 800);
+        view.setView(1048, 848);
+        QCOMPARE(view.zoom(), 1.0);
+        view.zoomAt(1, {.x = 524, .y = 424});
+        view.setView(548, 448);
+        QCOMPARE(view.zoom(), 1.0);
+        view.fit();
+        QCOMPARE(view.zoom(), 0.5);
+        view.setView(1048, 848);
+        QCOMPARE(view.zoom(), 1.0);
+    }
+
     void zoomingKeepsThePointUnderTheCursor()
     {
         Viewport view = viewOf(4000, 4000);

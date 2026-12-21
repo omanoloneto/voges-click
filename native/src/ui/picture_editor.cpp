@@ -121,6 +121,13 @@ void PictureEditor::fillSelection(bool background)
     });
 }
 
+application::ColorAdjustment PictureEditor::beginAdjustment()
+{
+    dropTransform();
+    cancelStroke();
+    return {*m_history, m_picture->selection};
+}
+
 void PictureEditor::setActiveLayer(int id)
 {
     apply([id](application::PictureHistory &history) {
@@ -231,7 +238,8 @@ void PictureEditor::press(QPointF at, qreal pressure)
     }
     // Alt + clique pega a cor enquanto se pinta, como no 1.x
     if (tool == application::Tool::Picker
-        || QGuiApplication::keyboardModifiers().testFlag(Qt::AltModifier)) {
+        || (m_tools.picksWithAlt()
+            && QGuiApplication::keyboardModifiers().testFlag(Qt::AltModifier))) {
         pick(at);
         return;
     }

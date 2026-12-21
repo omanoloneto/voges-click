@@ -77,6 +77,10 @@ click_add_test(tst_open_pictures
     SOURCES application/tst_open_pictures.cpp
     LIBRARIES click_application)
 
+click_add_test(tst_color_adjustment
+    SOURCES application/tst_color_adjustment.cpp
+    LIBRARIES click_application)
+
 click_add_test(tst_fill
     SOURCES application/tst_fill.cpp
     LIBRARIES click_application)
@@ -180,3 +184,7 @@ click_add_test(tst_main_window
     LIBRARIES click_ui)
 
 add_subdirectory(layering)
+
+click_add_test(tst_suite_updates
+    SOURCES infrastructure/tst_suite_updates.cpp
+    LIBRARIES click_infrastructure)

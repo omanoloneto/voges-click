@@ -91,6 +91,12 @@ UnsavedChoice DialogPrompts::askToSave(QWidget *parent, const QString &name)
     }
 }
 
+QStringList DialogPrompts::chooseOpenFiles(
+    QWidget *parent, const QString &title, const QString &filter)
+{
+    return QFileDialog::getOpenFileNames(parent, title, {}, filter);
+}
+
 std::optional<ChosenFile> DialogPrompts::chooseSaveFile(
     QWidget *parent, const QString &suggestedName, application::SaveFormat format)
 {

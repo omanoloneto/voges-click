@@ -1,6 +1,8 @@
 #pragma once
 
 #include "domain/color.h"
+#include "domain/pixel_rect.h"
+#include "domain/rgba_image.h"
 
 #include <array>
 
@@ -83,5 +85,8 @@ struct Adjustment {
 
 // A cor depois da matriz, arredondada e presa entre 0 e 255.
 [[nodiscard]] Rgba applyColorMatrix(const ColorMatrix &matrix, Rgba color);
+
+// A parte do tile dentro de area, sem tocar na cor guardada em pixels invisíveis.
+void adjustColors(RgbaImage &tile, const PixelRect &area, const ColorMatrix &matrix);
 
 } // namespace click::domain

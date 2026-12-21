@@ -46,12 +46,6 @@ constexpr double wheelZoomBase = 1.002;
 // quadro; e abrir uma figura grande não junta cópias da figura inteira para enviar
 constexpr std::size_t uploadsPerFrame = 32;
 
-// o cinza em volta da figura
-QColor around()
-{
-    return QColor::fromRgbF(0.16F, 0.16F, 0.17F);
-}
-
 QShader shaderFrom(const QString &name)
 {
     QFile file(u":/canvas/"_s + name + u".qsb"_s);
@@ -286,26 +280,31 @@ struct CanvasView::Gpu {
         }
     }
 
-    // Passa a mostrar next. Manda para a GPU no máximo uploadsPerFrame tiles
-    // que ela ainda não tem; no lugar de cada um que ficou para depois aparece
-    // o que estava ali. Devolve se ainda falta enviar algum.
-    bool sync(const domain::Document &next, QRhiResourceUpdateBatch *updates)
+    // Reserva texturas só para o lote que vai neste quadro. Se a figura mudar
+    // entre quadros, não sobra um envio para uma textura que já foi descartada.
+    bool queueUploads(const domain::Document &next, std::vector<Tile *> &missing)
     {
         for (const domain::Layer &layer : next.layers()) {
             for (const auto &placed : layer.pixels.placedTiles()) {
-                textures.try_emplace(placed.tile.get()).first->second.source = placed.tile;
-            }
-        }
-        std::vector<Tile *> missing;
-        for (auto &[source, tile] : textures) {
-            if (tile.texture == nullptr) {
+                if (textures.contains(placed.tile.get())) {
+                    continue;
+                }
+                if (missing.size() == uploadsPerFrame) {
+                    return true;
+                }
+                Tile &tile = textures[placed.tile.get()];
+                tile.source = placed.tile;
                 missing.push_back(&tile);
             }
         }
-        const bool more = missing.size() > uploadsPerFrame;
-        if (more) {
-            missing.resize(uploadsPerFrame);
-        }
+        return false;
+    }
+
+    // Passa a mostrar next. Devolve se ainda falta enviar algum tile.
+    bool sync(const domain::Document &next, QRhiResourceUpdateBatch *updates)
+    {
+        std::vector<Tile *> missing;
+        const bool more = queueUploads(next, missing);
         const auto images = QtConcurrent::blockingMapped<QList<QImage>>(
             missing, [](const Tile *tile) { return premultiplied(*tile->source); });
         for (std::size_t index = 0; index < missing.size(); ++index) {
@@ -334,16 +333,17 @@ struct CanvasView::Gpu {
             for (const auto &tile : layer.pixels.placedTiles()) {
                 const int left = layer.offsetX + tile.left;
                 const int top = layer.offsetY + tile.top;
-                used.insert(tile.tile.get());
-                Tile *shows = &textures.at(tile.tile.get());
-                if (shows->texture == nullptr) {
+                Tile *shows = nullptr;
+                if (const auto ready = textures.find(tile.tile.get()); ready != textures.end()) {
+                    shows = &ready->second;
+                } else {
                     const auto found = before.find({layer.id, left, top});
                     if (found == before.end()) {
                         continue;
                     }
                     shows = found->second;
-                    used.insert(shows->source.get());
                 }
+                used.insert(shows->source.get());
                 placed.push_back({.left = left, .top = top, .tile = shows});
             }
         }
@@ -484,9 +484,9 @@ struct CanvasView::Gpu {
 
     // A figura composta sobre o xadrez, cercada de cinza.
     void present(QRhiCommandBuffer *commands, QRhiRenderTarget *screenTarget, int composed,
-        const QRhiViewport &viewport, bool shows)
+        const QRhiViewport &viewport, bool shows, const QColor &surround)
     {
-        commands->beginPass(screenTarget, around(), {1.0F, 0});
+        commands->beginPass(screenTarget, surround, {1.0F, 0});
         if (shows) {
             const QRhiCommandBuffer::VertexInput pictureInput(picture.get(), 0);
             commands->setGraphicsPipeline(picturePipeline.get());
@@ -523,6 +523,9 @@ CanvasView::~CanvasView() = default;
 
 void CanvasView::showPicture(const domain::Document &picture)
 {
+    // Outra aba pode usar os mesmos ids de camada. Seus tiles pendentes
+    // nunca devem mostrar os pixels da figura anterior.
+    m_gpu->layers.clear();
     m_picture = picture;
     m_viewport.setPicture(picture.width(), picture.height());
     m_changed = true;
@@ -671,7 +674,8 @@ void CanvasView::render(QRhiCommandBuffer *commands)
     const QRhiViewport viewport(
         0, 0, static_cast<float>(pixels.width()), static_cast<float>(pixels.height()));
     const int composed = gpu.compose(commands, runs, sharp, viewport, updates);
-    gpu.present(commands, renderTarget(), composed, viewport, gpu.shown.has_value());
+    gpu.present(commands, renderTarget(), composed, viewport, gpu.shown.has_value(),
+        palette().color(QPalette::Window));
     Q_EMIT frameShown();
 }
 
@@ -698,7 +702,11 @@ void CanvasView::releaseResources()
 
 void CanvasView::resizeEvent(QResizeEvent *event)
 {
+    const double before = m_viewport.zoom();
     m_viewport.setView(width(), height());
+    if (before != m_viewport.zoom()) {
+        viewMoved();
+    }
     QRhiWidget::resizeEvent(event);
 }
 

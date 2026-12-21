@@ -13,13 +13,13 @@
 
 #include <QFutureWatcher>
 #include <QMainWindow>
+#include <QStringList>
 
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
-#include <set>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -34,7 +34,8 @@ class QToolBar;
 
 namespace click::application {
 class LanguageChoice;
-}
+class Updates;
+} // namespace click::application
 
 namespace click::ui {
 
@@ -44,6 +45,7 @@ class InterfaceTranslator;
 class LayersPanel;
 class PictureEditor;
 class Prompts;
+class ToolOptionsBar;
 
 class MainWindow final : public QMainWindow {
     Q_OBJECT
@@ -59,9 +61,13 @@ public:
         application::ImageClipboard &clipboard;
         application::Workers &workers;
         Prompts &prompts;
+        application::Updates *updates = nullptr;
     };
 
     explicit MainWindow(const Services &services, QWidget *parent = nullptr);
+    ~MainWindow() override;
+    MainWindow(const MainWindow &) = delete;
+    MainWindow &operator=(const MainWindow &) = delete;
 
     [[nodiscard]] CanvasView &canvas() const noexcept { return *m_canvas; }
     [[nodiscard]] PictureEditor &editor() const noexcept { return *m_editor; }
@@ -74,14 +80,15 @@ public:
 
     // Abre o arquivo fora da thread da interface, numa aba nova; a figura aparece quando chega.
     // Um arquivo que já está aberto só vem para a frente.
-    void openFile(const QString &path);
+    void openFile(const QString &path) { openFiles({path}); }
+    void openFiles(const QStringList &paths);
     // Uma figura sem arquivo, como um arquivo aberto: no lugar da do começo ou numa aba nova.
     void openPicture(domain::Document picture);
     // Pergunta o tamanho e abre uma figura branca numa aba nova.
     void newPicture();
     // Pergunta antes, se a figura tem alterações.
     void closePicture(std::size_t index);
-    // Gravam fora da thread da interface; then recebe se o arquivo foi gravado.
+    // Gravam fora da thread da interface; then indica se a revisão inteira foi salva.
     void save(const std::function<void(bool)> &then = {});
     void saveAs(const std::function<void(bool)> &then = {});
 
@@ -103,6 +110,9 @@ private:
     void buildLayerMenu();
     void buildSelectMenu();
     void buildToolBar();
+    void buildStatusBar();
+    void addUpdates(application::Updates &updates);
+    void applyAppearance();
     // O canvas da ferramenta: o que o botão esquerdo faz quando não pinta e o cursor.
     void showTool(application::Tool tool);
     void layerCommand(
@@ -113,11 +123,12 @@ private:
     void copy();
     void cut();
     void paste();
+    void buildAdjustmentsMenu();
     void buildImageMenu();
     void retranslate();
     void chooseLanguage(std::optional<application::InterfaceLanguage> language);
-    void chooseFile();
-    void startOpening(const QString &path);
+    void chooseFiles();
+    void advanceOpenQueue();
     void showOpened(const QString &path, const Opened &opened);
     // A figura da frente vai para o editor, com o zoom e o lugar em que estava.
     void showActive();
@@ -130,8 +141,9 @@ private:
     void confirmDiscard(const std::function<void()> &proceed);
     // O mesmo para cada figura com alterações, mostrando cada uma antes; given são as já
     // resolvidas.
-    void confirmDiscardAll(const std::function<void()> &proceed,
-        const std::shared_ptr<std::set<const application::OpenPicture *>> &given);
+    using Confirmed = std::unordered_map<const application::OpenPicture *, std::uint64_t>;
+    void confirmDiscardAll(
+        const std::function<void()> &proceed, const std::shared_ptr<Confirmed> &given);
     [[nodiscard]] static QString pictureName(const application::OpenPicture &picture);
     [[nodiscard]] static domain::Document blankPicture(int width, int height);
     void showStatus();
@@ -164,7 +176,7 @@ private:
     LayersPanel *m_layersPanel = nullptr;
     ColorPanel *m_colorPanel = nullptr;
     QFutureWatcher<Opened> *m_opening = nullptr;
-    QString m_openingPath;
+    QStringList m_openQueue;
     QFutureWatcher<Written> *m_saving = nullptr;
     application::SaveLocation m_savingTo;
     application::OpenPicture *m_savingPicture = nullptr;
@@ -172,7 +184,10 @@ private:
     bool m_savingEverything = false;
     std::function<void(bool)> m_afterSave;
     bool m_closing = false;
+    bool m_launchingUpdater = false;
     QLabel *m_status = nullptr;
+    QLabel *m_dimensions = nullptr;
+    QLabel *m_sizeIcon = nullptr;
     QMenu *m_fileMenu = nullptr;
     QMenu *m_editMenu = nullptr;
     QMenu *m_viewMenu = nullptr;
@@ -225,6 +240,7 @@ private:
     QAction *m_handAction = nullptr;
     QAction *m_zoomToolAction = nullptr;
     QToolBar *m_toolBar = nullptr;
+    ToolOptionsBar *m_options = nullptr;
     QMenu *m_selectMenu = nullptr;
     QAction *m_selectAllAction = nullptr;
     QAction *m_deselectAction = nullptr;
@@ -236,6 +252,11 @@ private:
     QAction *m_transformAction = nullptr;
     QAction *m_cutAction = nullptr;
     QAction *m_pasteAction = nullptr;
+    QMenu *m_adjustmentsMenu = nullptr;
+    QAction *m_brightnessContrastAction = nullptr;
+    QAction *m_hueSaturationAction = nullptr;
+    QAction *m_invertColorsAction = nullptr;
+    QAction *m_grayscaleAction = nullptr;
     QMenu *m_imageMenu = nullptr;
     QAction *m_cropToSelectionAction = nullptr;
     QAction *m_resizeAction = nullptr;

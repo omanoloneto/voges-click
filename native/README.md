@@ -76,3 +76,41 @@ mkdir -p corpus && cp tests/fixtures/psd/*.psd corpus/
 | `fuzz` | `fuzz_psd_reader`, `fuzz_tga_reader` | The libFuzzer targets of the readers written by hand, built only by the `fuzz` preset. |
 | `benchmarks` | `bench_large_picture` | The engine measured without a window; the numbers are in [benchmarks.md](../docs/qt/benchmarks.md). |
 | `translations` | | The `.ts` files of Portuguese and Spanish. |
+
+## Installers and upgrades
+
+The [release workflow](../.github/workflows/release.yml) builds Qt artifacts on pull requests and manual runs. A `v2.x.y` tag must match the CMake version. A `v1.x.y` tag still uses Flutter for the editor. A matching version tag produces a draft for the existing signing process.
+
+All three Qt packages use the Voges Updater revision pinned by the repository's `pubspec.lock`. The updater is a separate Flutter executable. Its downloaded assets still go through the shared signature and checksum verification. The editor has no installer download code.
+
+Build from the repository root. Use a clean copy of the pinned `packages/voges_updater` directory in `UPDATER_DIR`. The helper build generates a platform runner for Linux or Windows in that copy. The local Qt SDK needs its deployment tools and image format plugins.
+
+```sh
+version=2.0.0
+platform=macos  # linux, macos or windows
+(cd native && cmake --preset release && cmake --build --preset release --target voges-click)
+native/packaging/build_updater.sh "$platform" "$UPDATER_DIR" "$version"
+```
+
+On macOS the checks use the previous disk image, verify file types and signatures, and run the suite's upgrade test against a temporary Applications directory. Without `UPDATER_DIR` the check only compares the bundles. A local build targets the current architecture. The release runner builds for Apple Silicon and Intel.
+
+```sh
+native/packaging/build_macos.sh native/build/release/src/app/voges-click.app \
+    "$UPDATER_DIR/build/macos/Build/Products/Release/Voges Updater.app" "$PWD/VogesClick-macos.dmg"
+UPDATER_DIR="$UPDATER_DIR" native/packaging/check_macos.sh "$version" "$PWD/VogesClick-macos.dmg"
+```
+
+On Linux use an amd64 build with `patchelf`, ImageMagick and `dpkg-dev`. For a distribution Qt installation the prefix can be `/usr`. The release runner uses the pinned SDK with the [image plugins](ci/qt-image-formats.sh) built against bundled codecs.
+
+```sh
+native/packaging/build_linux.sh "$version" native/build/release/src/app/voges-click \
+    "$UPDATER_DIR/build/linux/x64/release/bundle" "$CMAKE_PREFIX_PATH" "$PWD/voges-click-linux-amd64.deb"
+```
+
+On Windows run the CMake build in the Visual Studio x64 developer environment. Package with PowerShell and Inno Setup 6.
+
+```powershell
+native/packaging/build_windows.ps1 -Version 2.0.0 -Updater "$env:UPDATER_DIR\build\windows\x64\runner\Release"
+```
+
+The Linux and Windows upgrade checks install 1.2.1 and then the candidate on disposable runners. They check the installed version, language migration, file associations and opening a PNG. Use the workflow for these checks because the system installers change the registered application.

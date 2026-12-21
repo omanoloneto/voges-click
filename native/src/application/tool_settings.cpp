@@ -98,7 +98,7 @@ void ToolSettings::setSize(double size) noexcept
 void ToolSettings::stepSize(int direction) noexcept
 {
     // ao menos 1 px por passo
-    const double step = std::max(1.0, std::round(m_size * 0.1));
+    const double step = std::max(1.0, std::round(m_size * 0.15));
     setSize(m_size + direction * step);
 }
 
@@ -109,7 +109,18 @@ void ToolSettings::setHardness(double hardness) noexcept
 
 void ToolSettings::stepHardness(int direction) noexcept
 {
-    setHardness(std::round((m_hardness + direction * 0.25) * 4) / 4);
+    setHardness(m_hardness + direction * 0.25);
+}
+
+bool ToolSettings::usesOpacity() const noexcept
+{
+    return pen().has_value() || shapeOf(m_tool).has_value() || m_tool == Tool::Fill
+        || m_tool == Tool::Gradient;
+}
+
+bool ToolSettings::picksWithAlt() const noexcept
+{
+    return usesOpacity() && m_tool != Tool::Eraser;
 }
 
 void ToolSettings::setOpacity(double opacity) noexcept

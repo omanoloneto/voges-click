@@ -85,3 +85,36 @@ How the canvas got here:
 - **At most 32 tiles go to the graphics card in a frame.** Copying more and making their smaller versions took longer than a frame: undo and redo sent up to 128. A tile that has to wait shows what was in its place until then, so a large undo appears over a few frames. Opening the picture is the same: it appears in 64 frames instead of freezing the window for half a second, and it no longer holds a copy of every tile at once to send.
 
 What is still above 1.x: the 400 px brush at 100% now and then, and the memory, about 130 MB above, because every tile is kept both in memory and on the graphics card.
+
+### Editor layout check, 2026-12-21
+
+The workspace now draws thumbnails for the layer rows in view. Two consecutive release runs on the same Mac used `MallocLargeCache=0 ./build/release/benchmarks/bench_canvas fit actual view check`, a 1280 × 860 window at 1× and the 8192 × 8192 picture with 24 layers. The table shows average milliseconds per frame from that pair of runs. The Mac was in use, so small differences can vary between runs.
+
+| Step | Before, fit | After, fit | Before, 100% | After, 100% |
+| --- | ---: | ---: | ---: | ---: |
+| Brush, 40 px | 16.7 | 16.7 | 16.7 | 16.6 |
+| Brush, 400 px | 19.2 | 17.8 | 17.5 | 17.5 |
+| Layer opacity slider | 17.2 | 16.6 | 16.6 | 16.7 |
+| Undo, four times | 23.2 | 18.5 | 16.4 | 17.4 |
+| Redo, four times | 16.5 | 16.4 | 16.5 | 16.3 |
+
+The 100% pixel check found five channels differing by three steps in each run. The visible area changed from 931 × 784 to 944 × 748 pixels.
+
+### Tile memory and switching pictures, 2026-12-21
+
+When a layer is split into tiles, equal 256 × 256 blocks now share one immutable pixel buffer and one GPU texture. The comparison uses all the bytes, including color in transparent pixels of a visible tile. The index lives only while importing that layer. An edit replaces the affected cells and leaves the other copies intact.
+
+The same 8192 × 8192 test picture still has 2059 occupied cells. It now needs 1350 distinct tiles, or 337.5 MiB for their pixels, down from 514.75 MiB. Both versions gave the checksum `49680405317` after compositing and 61 brush dabs. The extent of sharing depends on the picture. Repeated patterns, gradients and areas of solid color benefit most.
+
+A separate import measurement used a generated 8192 × 8192 PNG with 1024 distinct tiles. Its red and green values were the integer parts of `x / 32` and `y / 32`, blue was `(x + y) % 251`, and all pixels were opaque. In a fresh process, `ImageFileReader::readFile` produced the same pixel byte sum of `42614410194` both times. Converting the decoded Qt image in place where possible and copying its rows straight into tiles reduced the peak process footprint on the M1 Pro from 1031 to 519 MiB with the default allocator. With `MallocLargeCache=0`, the peak went from 775 to 519 MiB. These numbers cover decoding and tiling, before the GPU displays the result.
+
+The real Metal window used 1280 × 860 at 1×. These two pairs of release runs isolate tile sharing in the generated 24-layer picture. Each number is the process footprint in MiB at the end of the opening step.
+
+| Run | Before sharing | After sharing |
+| --- | ---: | ---: |
+| `MallocLargeCache=0 bench_canvas fit actual view check` | 1367 | 854 |
+| `bench_canvas check` with the system allocator defaults | 1744 | 1301 |
+
+The upload took 42 frames instead of 64. After the editing steps, both builds reported five channel differences of three steps at 100%. The machine was in use and load varied considerably. These runs measure memory and pixel consistency. They do not establish a frame-rate improvement.
+
+`bench_canvas switch check` starts the large upload, interrupts it with a single red tile and checks that the replacement is ready in one frame. Before limiting the queue to textures for the current frame, this sequence crashed on Metal. It now completes, displays red and opens the large picture again. The final pixel check differed from the reference by at most one step per channel.

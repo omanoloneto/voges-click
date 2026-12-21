@@ -9,7 +9,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # só o adaptador do canvas usa a QRhi, que é privada; o Qt é fixo por release (D4)
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Concurrent Gui GuiPrivate Widgets LinguistTools Test ShaderTools)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Concurrent Network Gui Widgets LinguistTools Test ShaderTools)
+# No Qt 6.8 do Debian, Gui já exporta o alvo privado, sem um pacote GuiPrivate separado.
+if(NOT TARGET Qt6::GuiPrivate)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS GuiPrivate)
+endif()
 qt_standard_project_setup(REQUIRES 6.8 I18N_TRANSLATED_LANGUAGES pt es)
 
 add_compile_definitions(

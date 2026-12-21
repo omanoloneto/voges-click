@@ -4,12 +4,15 @@
 #include "infrastructure/qt_image_clipboard.h"
 #include "infrastructure/qt_text_renderer.h"
 #include "infrastructure/settings_language_store.h"
+#include "infrastructure/suite_updates.h"
 #include "infrastructure/thread_pool_workers.h"
 #include "ui/dialog_prompts.h"
 #include "ui/interface_translator.h"
 #include "ui/main_window.h"
+#include "ui/system_open.h"
 
 #include <QApplication>
+#include <QIcon>
 #include <QLocale>
 #include <QSettings>
 #include <QStringList>
@@ -27,10 +30,15 @@ namespace {
 
 int run(int argc, char **argv)
 {
-    const QApplication app(argc, argv);
+    QApplication app(argc, argv);
+    click::ui::SystemOpen requests(app, QCoreApplication::arguments().mid(1));
     QCoreApplication::setOrganizationName(u"omanoloneto"_s);
     QCoreApplication::setOrganizationDomain(u"omanoloneto.com"_s);
     QCoreApplication::setApplicationName(u"Voges Click"_s);
+#ifdef Q_OS_LINUX
+    QGuiApplication::setDesktopFileName(u"com.omanoloneto.voges_click"_s);
+    QGuiApplication::setWindowIcon(QIcon(u":/icon_rounded.png"_s));
+#endif
     QCoreApplication::setApplicationVersion(QString::fromUtf8(
         click::app::version.data(), static_cast<qsizetype>(click::app::version.size())));
 
@@ -39,8 +47,14 @@ int run(int argc, char **argv)
         systemLocales.push_back(locale.toStdString());
     }
 
+#ifdef Q_OS_MACOS
+    // A sandbox permite gravar nas preferências do próprio com.omanoloneto.vogesClick.
+    QSettings settings(u"omanoloneto.com"_s, u"vogesClick"_s);
+#else
     QSettings settings;
+#endif
     click::infrastructure::SettingsLanguageStore languageStore(settings);
+    languageStore.migrate();
     click::application::LanguageChoice languages(languageStore, std::move(systemLocales));
     click::ui::InterfaceTranslator translator;
     const click::infrastructure::ImageFileReader pictureReader;
@@ -48,6 +62,7 @@ int run(int argc, char **argv)
     const click::infrastructure::QtTextRenderer textRenderer;
     click::infrastructure::QtImageClipboard clipboard;
     click::infrastructure::ThreadPoolWorkers workers;
+    click::infrastructure::SuiteUpdates updates;
     click::ui::DialogPrompts prompts;
     click::ui::MainWindow window({.languages = languages,
         .translator = translator,
@@ -56,12 +71,9 @@ int run(int argc, char **argv)
         .text = textRenderer,
         .clipboard = clipboard,
         .workers = workers,
-        .prompts = prompts});
-    // um arquivo dado na linha de comando abre de uma vez
-    const QStringList arguments = QCoreApplication::arguments();
-    if (arguments.size() > 1) {
-        window.openFile(arguments.at(1));
-    }
+        .prompts = prompts,
+        .updates = &updates});
+    requests.deliverTo(window);
     window.show();
     return QApplication::exec();
 }

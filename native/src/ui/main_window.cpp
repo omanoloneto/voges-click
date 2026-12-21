@@ -5,8 +5,10 @@
 #include "application/layer_commands.h"
 #include "application/save_format.h"
 #include "application/selection_commands.h"
+#include "ui/adjustment_dialog.h"
 #include "ui/canvas_view.h"
 #include "ui/color_panel.h"
+#include "ui/editor_style.h"
 #include "ui/interface_translator.h"
 #include "ui/layers_panel.h"
 #include "ui/picture_editor.h"
@@ -14,27 +16,32 @@
 #include "ui/selection_overlay.h"
 #include "ui/tool_icons.h"
 #include "ui/tool_options_bar.h"
+#include "ui/update_button.h"
 
 #include <QAction>
 #include <QActionGroup>
+#include <QApplication>
 #include <QCloseEvent>
 #include <QEvent>
-#include <QFileDialog>
-#include <QIcon>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
+#include <QScreen>
 #include <QStatusBar>
+#include <QStyleHints>
 #include <QTabBar>
+#include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QtConcurrent/QtConcurrentRun>
 
+#include <algorithm>
 #include <cmath>
 #include <exception>
 #include <memory>
 #include <new>
-#include <set>
 #include <string>
 #include <utility>
 
@@ -125,6 +132,36 @@ QAction *menuAction(QMenu *menu, const QString &name, const QList<QKeySequence> 
     return action;
 }
 
+// Em telas baixas, reduz primeiro as margens dos botões. Abaixo do mínimo, o Qt
+// põe as ferramentas que não cabem no botão de extensão da barra.
+class ToolsBar final : public QToolBar {
+public:
+    explicit ToolsBar(QWidget *parent)
+        : QToolBar(parent)
+    {
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        const auto tools = actions();
+        const auto count = static_cast<int>(tools.size());
+        if (count > 0) {
+            const QMargins margins = layout()->contentsMargins();
+            int needed = margins.top() + margins.bottom() + (count - 1) * layout()->spacing();
+            for (QAction *tool : tools) {
+                needed += widgetForAction(tool)->sizeHint().height();
+            }
+            const int reduction = std::max(0, (needed - height() + count - 1) / count);
+            for (QAction *tool : tools) {
+                QWidget *button = widgetForAction(tool);
+                button->setFixedHeight(std::max(26, button->sizeHint().height() - reduction));
+            }
+        }
+        QToolBar::resizeEvent(event);
+    }
+};
+
 } // namespace
 
 MainWindow::MainWindow(const Services &services, QWidget *parent)
@@ -140,9 +177,12 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     , m_tabs(new QTabBar(this))
     , m_canvas(new CanvasView(this))
     , m_status(new QLabel(this))
+    , m_dimensions(new QLabel(this))
+    , m_sizeIcon(new QLabel(this))
 {
     setObjectName(u"mainWindow"_s);
-    resize(1280, 860);
+    // Reserva lugar para a moldura e a barra de título nas telas menores.
+    resize(QSize(1280, 860).boundedTo(screen()->availableGeometry().size() - QSize(24, 48)));
     // o nome da camada da folha em branco já sai no idioma escolhido
     m_translator.apply(m_languages.current());
     m_pictures = std::make_unique<application::OpenPictures>(
@@ -151,6 +191,8 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     m_tabs->setDocumentMode(true);
     m_tabs->setTabsClosable(true);
     m_tabs->setExpanding(false);
+    m_tabs->setDrawBase(false);
+    m_tabs->setElideMode(Qt::ElideMiddle);
     m_tabs->setFocusPolicy(Qt::NoFocus);
     auto *desk = new QWidget(this);
     auto *column = new QVBoxLayout(desk);
@@ -164,17 +206,26 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     m_shown = &m_pictures->active();
     m_layersPanel = new LayersPanel(*m_editor, this);
     m_colorPanel = new ColorPanel(*m_editor, m_prompts, this);
+    m_options = new ToolOptionsBar(*m_editor, this);
     // NOLINTEND(cppcoreguidelines-prefer-member-initializer)
     new SelectionOverlay(*m_canvas, *m_editor);
-    statusBar()->addPermanentWidget(m_status);
     addDockWidget(Qt::RightDockWidgetArea, m_colorPanel);
     addDockWidget(Qt::RightDockWidgetArea, m_layersPanel);
-    addToolBar(Qt::TopToolBarArea, new ToolOptionsBar(*m_editor, this));
+    addToolBar(Qt::TopToolBarArea, m_options);
     buildMenus();
     buildEditMenus();
     buildLayerMenu();
     buildSelectMenu();
     buildImageMenu();
+    buildAdjustmentsMenu();
+    buildStatusBar();
+    if (services.updates != nullptr) {
+        addUpdates(*services.updates);
+    }
+    applyAppearance();
+    // A nova paleta só está disponível depois do sinal de troca do tema.
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this,
+        &MainWindow::applyAppearance, Qt::QueuedConnection);
     connect(m_editor, &PictureEditor::historyChanged, this, &MainWindow::refreshHistory);
     connect(m_canvas, &CanvasView::zoomChanged, this, &MainWindow::showStatus);
     connect(m_editor, &PictureEditor::textRequested, this, &MainWindow::addText);
@@ -187,8 +238,15 @@ MainWindow::MainWindow(const Services &services, QWidget *parent)
     connect(m_tabs, &QTabBar::tabCloseRequested, this,
         [this](int index) { closePicture(static_cast<std::size_t>(index)); });
     retranslate();
-    refreshHistory();
     m_canvas->setFocus();
+}
+
+MainWindow::~MainWindow()
+{
+    // A janela pode fechar antes da leitura. O leitor emprestado precisa continuar vivo.
+    if (m_opening != nullptr) {
+        m_opening->waitForFinished();
+    }
 }
 
 void MainWindow::changeEvent(QEvent *event)
@@ -206,7 +264,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
         return;
     }
     // o arquivo pela metade não pode ficar para trás: fecha depois de gravar
-    if (m_saving != nullptr && m_saving->isRunning()) {
+    if (m_launchingUpdater || (m_saving != nullptr && m_saving->isRunning())) {
         event->ignore();
         return;
     }
@@ -222,7 +280,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
             m_closing = true;
             close();
         },
-        std::make_shared<std::set<const application::OpenPicture *>>());
+        std::make_shared<Confirmed>());
     *asking = false;
     event->setAccepted(*closeNow);
 }
@@ -236,7 +294,7 @@ void MainWindow::buildMenus()
     connect(m_newAction, &QAction::triggered, this, &MainWindow::newPicture);
     m_openAction =
         menuAction(m_fileMenu, u"openAction"_s, QKeySequence::keyBindings(QKeySequence::Open));
-    connect(m_openAction, &QAction::triggered, this, &MainWindow::chooseFile);
+    connect(m_openAction, &QAction::triggered, this, &MainWindow::chooseFiles);
     m_closeAction = menuAction(m_fileMenu, u"closeAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_W)});
     connect(m_closeAction, &QAction::triggered, this,
         [this] { closePicture(m_pictures->activeIndex()); });
@@ -295,12 +353,14 @@ void MainWindow::buildEditMenus()
     m_viewMenu = menuBar()->addMenu(QString());
     m_viewMenu->setObjectName(u"viewMenu"_s);
     m_zoomInAction = menuAction(m_viewMenu, u"zoomInAction"_s,
-        {QKeySequence(Qt::CTRL | Qt::Key_Equal), QKeySequence(Qt::CTRL | Qt::Key_Plus)});
+        {QKeySequence(Qt::CTRL | Qt::Key_Equal), QKeySequence(Qt::CTRL | Qt::Key_Plus),
+            QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Equal),
+            QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Plus)});
     m_zoomOutAction =
         menuAction(m_viewMenu, u"zoomOutAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_Minus)});
     m_fitAction = menuAction(m_viewMenu, u"fitAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_0)});
-    m_actualSizeAction =
-        menuAction(m_viewMenu, u"actualSizeAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_1)});
+    m_actualSizeAction = menuAction(m_viewMenu, u"actualSizeAction"_s,
+        {QKeySequence(Qt::CTRL | Qt::Key_1), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_0)});
     connect(m_zoomInAction, &QAction::triggered, this, [this] { m_canvas->stepZoom(1); });
     connect(m_zoomOutAction, &QAction::triggered, this, [this] { m_canvas->stepZoom(-1); });
     connect(m_fitAction, &QAction::triggered, m_canvas, &CanvasView::fitPicture);
@@ -380,8 +440,10 @@ void MainWindow::buildEditMenus()
         menuAction(m_toolMenu, u"smallerAction"_s, {QKeySequence(Qt::Key_BracketLeft)});
     m_largerAction =
         menuAction(m_toolMenu, u"largerAction"_s, {QKeySequence(Qt::Key_BracketRight)});
-    m_softerAction = menuAction(m_toolMenu, u"softerAction"_s, {QKeySequence(Qt::Key_BraceLeft)});
-    m_harderAction = menuAction(m_toolMenu, u"harderAction"_s, {QKeySequence(Qt::Key_BraceRight)});
+    m_softerAction = menuAction(m_toolMenu, u"softerAction"_s,
+        {QKeySequence(Qt::Key_BraceLeft), QKeySequence(Qt::SHIFT | Qt::Key_BracketLeft)});
+    m_harderAction = menuAction(m_toolMenu, u"harderAction"_s,
+        {QKeySequence(Qt::Key_BraceRight), QKeySequence(Qt::SHIFT | Qt::Key_BracketRight)});
     change(m_smallerAction, [](application::ToolSettings &settings) { settings.stepSize(-1); });
     change(m_largerAction, [](application::ToolSettings &settings) { settings.stepSize(1); });
     change(m_softerAction, [](application::ToolSettings &settings) { settings.stepHardness(-1); });
@@ -398,33 +460,135 @@ void MainWindow::buildEditMenus()
         opacity->setObjectName(u"opacityAction%1"_s.arg(digit));
         opacity->setShortcut(QKeySequence(Qt::Key_0 + digit));
         const double value = digit == 0 ? 1 : digit / 10.0;
-        change(
-            opacity, [value](application::ToolSettings &settings) { settings.setOpacity(value); });
+        connect(opacity, &QAction::triggered, this, [this, value] {
+            if (m_editor->tools().usesOpacity()) {
+                m_editor->changeTools(
+                    [value](application::ToolSettings &settings) { settings.setOpacity(value); });
+            } else {
+                m_editor->setActiveLayerOpacity(value);
+            }
+        });
         addAction(opacity);
     }
     connect(m_editor, &PictureEditor::toolsChanged, this, [this] {
         const application::Tool chosen = m_editor->tools().tool();
         for (const auto &[action, kind] : m_toolActions) {
             action->setChecked(chosen == kind);
+            if (chosen == kind) {
+                m_options->showTool(*action);
+            }
         }
         showTool(chosen);
-        showStatus();
     });
+    auto *space = new QWidget(m_options);
+    space->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    m_options->addWidget(space);
+    m_options->addAction(m_undoAction);
+    m_options->addAction(m_redoAction);
+}
+
+void MainWindow::buildStatusBar()
+{
+    QStatusBar *bar = statusBar();
+    bar->setSizeGripEnabled(false);
+    bar->setContentsMargins(10, 0, 10, 0);
+    m_dimensions->setObjectName(u"pictureDimensions"_s);
+    bar->addWidget(m_sizeIcon);
+    bar->addWidget(m_dimensions);
+    const auto button = [bar](QAction *action) {
+        auto *control = new QToolButton(bar);
+        control->setDefaultAction(action);
+        control->setIconSize({17, 17});
+        bar->addPermanentWidget(control);
+    };
+    button(m_zoomOutAction);
+    m_status->setObjectName(u"zoomPercent"_s);
+    m_status->setMinimumWidth(m_status->fontMetrics().horizontalAdvance(u"3200%"_s));
+    m_status->setAlignment(Qt::AlignCenter);
+    bar->addPermanentWidget(m_status);
+    button(m_zoomInAction);
+    button(m_fitAction);
+}
+
+void MainWindow::addUpdates(application::Updates &updates)
+{
+    auto *button = new UpdateButton(updates, statusBar());
+    statusBar()->addWidget(button);
+    connect(button, &UpdateButton::updateRequested, this, [this, button] {
+        if (m_savingPicture != nullptr) {
+            return;
+        }
+        const auto confirmed = std::make_shared<Confirmed>();
+        confirmDiscardAll(
+            [this, button, confirmed] {
+                m_launchingUpdater = true;
+                setEnabled(false);
+                connect(
+                    button, &UpdateButton::launched, this,
+                    [this, confirmed](bool started) {
+                        m_launchingUpdater = false;
+                        setEnabled(true);
+                        if (!started) {
+                            m_prompts.warn(this, tr("Voges Updater"),
+                                tr("Could not open Voges Updater. You can download the update "
+                                   "instead."));
+                            return;
+                        }
+                        // Uma operação em segundo plano pode ter alterado a figura enquanto o
+                        // helper abria.
+                        confirmDiscardAll(
+                            [this] {
+                                m_closing = true;
+                                close();
+                            },
+                            confirmed);
+                    },
+                    Qt::SingleShotConnection);
+                button->launch(m_languages.current());
+            },
+            confirmed);
+    });
+}
+
+void MainWindow::applyAppearance()
+{
+    const EditorColors colors = editorColors();
+    setStyleSheet(editorStyleSheet(colors));
+    for (const auto &[action, kind] : m_toolActions) {
+        action->setIcon(toolIcon(kind, colors.text));
+        if (action->isChecked()) {
+            m_options->showTool(*action);
+        }
+    }
+    m_undoAction->setIcon(editorIcon(Symbol::Undo));
+    m_redoAction->setIcon(editorIcon(Symbol::Redo));
+    m_zoomOutAction->setIcon(editorIcon(Symbol::Minus));
+    m_zoomInAction->setIcon(editorIcon(Symbol::Plus));
+    m_fitAction->setIcon(editorIcon(Symbol::Fit));
+    m_sizeIcon->setPixmap(editorIcon(Symbol::Size).pixmap(17));
+    m_newLayerAction->setIcon(editorIcon(Symbol::Plus));
+    m_duplicateLayerAction->setIcon(editorIcon(Symbol::Duplicate));
+    m_raiseLayerAction->setIcon(editorIcon(Symbol::Up));
+    m_lowerLayerAction->setIcon(editorIcon(Symbol::Down));
+    m_mergeDownAction->setIcon(editorIcon(Symbol::Merge));
+    m_deleteLayerAction->setIcon(editorIcon(Symbol::Delete));
 }
 
 void MainWindow::buildToolBar()
 {
-    m_toolBar = new QToolBar(this);
+    m_toolBar = new ToolsBar(this);
     m_toolBar->setObjectName(u"toolBar"_s);
     m_toolBar->setOrientation(Qt::Vertical);
     m_toolBar->setMovable(false);
-    m_toolBar->setIconSize({24, 24});
-    const QColor ink = palette().color(QPalette::WindowText);
+    m_toolBar->setIconSize({20, 20});
     for (const application::Tool tool : application::toolOrder) {
         for (const auto &[action, kind] : m_toolActions) {
             if (kind == tool) {
-                action->setIcon(toolIcon(kind, ink));
                 m_toolBar->addAction(action);
+                if (kind == application::Tool::Picker || kind == application::Tool::Text
+                    || kind == application::Tool::Hand) {
+                    m_toolBar->widgetForAction(action)->setProperty("startGroup", true);
+                }
             }
         }
     }
@@ -519,6 +683,29 @@ void MainWindow::buildSelectMenu()
     m_deselectAction->setEnabled(false);
     m_deleteSelectionAction->setEnabled(false);
     m_cutAction->setEnabled(false);
+}
+
+void MainWindow::buildAdjustmentsMenu()
+{
+    using Kind = AdjustmentDialog::Kind;
+    m_adjustmentsMenu = menuBar()->addMenu(QString());
+    m_adjustmentsMenu->setObjectName(u"adjustmentsMenu"_s);
+    const auto add = [this](const QString &name, Kind kind, const QList<QKeySequence> &keys) {
+        QAction *action = menuAction(m_adjustmentsMenu, name, keys);
+        connect(action, &QAction::triggered, this, [this, kind] {
+            auto *dialog = new AdjustmentDialog(kind, *m_canvas, *m_editor, m_workers, this);
+            dialog->start();
+        });
+        return action;
+    };
+    m_brightnessContrastAction = add(u"brightnessContrastAction"_s, Kind::BrightnessContrast, {});
+    m_hueSaturationAction =
+        add(u"hueSaturationAction"_s, Kind::HueSaturation, {QKeySequence(Qt::CTRL | Qt::Key_U)});
+    m_adjustmentsMenu->addSeparator();
+    m_invertColorsAction =
+        add(u"invertColorsAction"_s, Kind::Invert, {QKeySequence(Qt::CTRL | Qt::Key_I)});
+    m_grayscaleAction = add(
+        u"grayscaleAction"_s, Kind::Grayscale, {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_U)});
 }
 
 void MainWindow::buildImageMenu()
@@ -616,11 +803,9 @@ void MainWindow::buildLayerMenu()
     // as teclas do 1.x, que são as do Photoshop
     m_newLayerAction = menuAction(
         m_layerMenu, u"newLayerAction"_s, {QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N)});
-    m_newLayerAction->setIcon(QIcon::fromTheme(QIcon::ThemeIcon::ListAdd));
     connect(m_newLayerAction, &QAction::triggered, this, &MainWindow::addLayer);
     m_duplicateLayerAction =
         menuAction(m_layerMenu, u"duplicateLayerAction"_s, {QKeySequence(Qt::CTRL | Qt::Key_J)});
-    m_duplicateLayerAction->setIcon(QIcon::fromTheme(QIcon::ThemeIcon::EditCopy));
     connect(m_duplicateLayerAction, &QAction::triggered, this, [this] {
         const domain::Selection *inside = m_editor->selection();
         const QString name =
@@ -630,7 +815,6 @@ void MainWindow::buildLayerMenu()
         });
     });
     m_deleteLayerAction = menuAction(m_layerMenu, u"deleteLayerAction"_s, {});
-    m_deleteLayerAction->setIcon(QIcon::fromTheme(QIcon::ThemeIcon::EditDelete));
     layerCommand(m_deleteLayerAction, application::deleteLayer);
     m_renameLayerAction = menuAction(m_layerMenu, u"renameLayerAction"_s, {});
     connect(m_renameLayerAction, &QAction::triggered, this, &MainWindow::renameLayer);
@@ -674,6 +858,8 @@ void MainWindow::buildLayerMenu()
     QToolBar &buttons = m_layersPanel->buttons();
     buttons.addAction(m_newLayerAction);
     buttons.addAction(m_duplicateLayerAction);
+    buttons.addAction(m_raiseLayerAction);
+    buttons.addAction(m_lowerLayerAction);
     buttons.addAction(m_mergeDownAction);
     buttons.addAction(m_deleteLayerAction);
 }
@@ -760,6 +946,7 @@ void MainWindow::retranslate()
     m_marqueeAction->setText(tr("Rectangular selection"));
     m_ellipseMarqueeAction->setText(tr("Elliptical selection"));
     m_lassoAction->setText(tr("Lasso"));
+    m_cropAction->setText(tr("Crop"));
     m_moveAction->setText(tr("Move"));
     m_handAction->setText(tr("Hand"));
     m_zoomToolAction->setText(tr("Zoom"));
@@ -768,6 +955,9 @@ void MainWindow::retranslate()
         // a dica da barra mostra a letra que escolhe a ferramenta, como no 1.x
         action->setToolTip(tr("%1 (%2)").arg(
             QString(action->text()).remove(u'&'), QChar::fromLatin1(application::keyOf(kind))));
+        if (action->isChecked()) {
+            m_options->showTool(*action);
+        }
     }
     m_selectMenu->setTitle(tr("&Select"));
     m_selectAllAction->setText(tr("&All"));
@@ -780,6 +970,11 @@ void MainWindow::retranslate()
     m_transformAction->setText(tr("Free trans&form"));
     m_copyAction->setText(tr("&Copy"));
     m_pasteAction->setText(tr("&Paste"));
+    m_adjustmentsMenu->setTitle(tr("&Adjustments"));
+    m_brightnessContrastAction->setText(tr("&Brightness and contrast…"));
+    m_hueSaturationAction->setText(tr("&Hue and saturation…"));
+    m_invertColorsAction->setText(tr("&Invert colors"));
+    m_grayscaleAction->setText(tr("&Grayscale"));
     m_imageMenu->setTitle(tr("&Image"));
     m_cropToSelectionAction->setText(tr("&Crop to selection"));
     m_resizeAction->setText(tr("&Resize…"));
@@ -787,7 +982,6 @@ void MainWindow::retranslate()
     m_rotateRightAction->setText(tr("Rotate r&ight"));
     m_flipHorizontalAction->setText(tr("Flip &horizontally"));
     m_flipVerticalAction->setText(tr("Flip &vertically"));
-    m_cropAction->setText(tr("Crop"));
     m_swapColorsAction->setText(tr("S&wap colors"));
     m_resetColorsAction->setText(tr("&Default colors"));
     m_layerMenu->setTitle(tr("&Layer"));
@@ -824,11 +1018,9 @@ domain::Document MainWindow::blankPicture(int width, int height)
 
 void MainWindow::showStatus()
 {
-    const application::ToolSettings &tools = m_editor->tools();
-    m_status->setText(tr("%1 px, hardness %2%  ·  %3%")
-            .arg(std::lround(tools.size()))
-            .arg(std::lround(tools.hardness() * 100))
-            .arg(std::lround(m_canvas->zoom() * 100)));
+    m_status->setText(tr("%1%").arg(std::lround(m_canvas->zoom() * 100)));
+    m_zoomInAction->setEnabled(Viewport::nextZoom(m_canvas->zoom(), 1).has_value());
+    m_zoomOutAction->setEnabled(Viewport::nextZoom(m_canvas->zoom(), -1).has_value());
 }
 
 void MainWindow::refreshHistory()
@@ -836,8 +1028,11 @@ void MainWindow::refreshHistory()
     m_undoAction->setEnabled(m_editor->canUndo());
     m_redoAction->setEnabled(m_editor->canRedo());
     const application::PictureHistory &history = m_editor->history();
+    m_dimensions->setText(
+        tr("%1 × %2 px").arg(history.picture().width()).arg(history.picture().height()));
     const std::size_t count = history.picture().layers().size();
     const std::size_t active = history.activeLayerIndex();
+    m_adjustmentsMenu->setEnabled(history.activeLayer().visible);
     m_deleteLayerAction->setEnabled(count > 1);
     m_mergeDownAction->setEnabled(active > 0);
     m_flattenAction->setEnabled(history.picture().isLayered());
@@ -949,50 +1144,63 @@ void MainWindow::closePicture(std::size_t index)
     });
 }
 
-void MainWindow::chooseFile()
+void MainWindow::chooseFiles()
 {
     QStringList patterns;
     for (const std::string_view extension : application::openableExtensions) {
         patterns << u"*."_s
                 + QString::fromUtf8(extension.data(), static_cast<qsizetype>(extension.size()));
     }
-    const QString path = QFileDialog::getOpenFileName(
-        this, tr("Open picture"), {}, tr("Pictures (%1)").arg(patterns.join(u' ')));
-    if (!path.isEmpty()) {
-        openFile(path);
+    openFiles(m_prompts.chooseOpenFiles(
+        this, tr("Open picture"), tr("Pictures (%1)").arg(patterns.join(u' '))));
+}
+
+void MainWindow::openFiles(const QStringList &paths)
+{
+    const bool idle = m_openQueue.isEmpty();
+    for (const QString &path : paths) {
+        if (!path.isEmpty()) {
+            m_openQueue.append(path);
+        }
+    }
+    if (idle && !m_openQueue.isEmpty()) {
+        advanceOpenQueue();
     }
 }
 
-void MainWindow::openFile(const QString &path)
+void MainWindow::advanceOpenQueue()
 {
-    if (m_opening != nullptr && m_opening->isRunning()) {
+    // Não trocar a figura por trás de uma pergunta sobre ela.
+    if (QApplication::activeModalWidget() != nullptr) {
+        QTimer::singleShot(100, this, &MainWindow::advanceOpenQueue);
         return;
     }
-    if (m_pictures->showFile(std::filesystem::path(path.toStdU16String()))) {
-        showActive();
-        Q_EMIT fileOpened(true);
-        return;
+    // Só tirar da fila depois de avisar a janela: outro pedido pode chegar durante o aviso.
+    if (m_opening != nullptr) {
+        const QString path = m_openQueue.constFirst();
+        showOpened(path, m_opening->result());
+        m_opening->deleteLater();
+        m_opening = nullptr;
+        m_openQueue.removeFirst();
     }
-    startOpening(path);
-}
-
-void MainWindow::startOpening(const QString &path)
-{
-    if (m_opening != nullptr && m_opening->isRunning()) {
-        return;
-    }
-    if (m_opening == nullptr) {
+    while (!m_openQueue.isEmpty()) {
+        const std::filesystem::path file(m_openQueue.constFirst().toStdU16String());
+        if (m_pictures->showFile(file)) {
+            showActive();
+            Q_EMIT fileOpened(true);
+            m_openQueue.removeFirst();
+            continue;
+        }
         m_opening = new QFutureWatcher<Opened>(this);
-        connect(m_opening, &QFutureWatcher<Opened>::finished, this,
-            [this] { showOpened(m_openingPath, m_opening->result()); });
+        connect(m_opening, &QFutureWatcher<Opened>::finished, this, &MainWindow::advanceOpenQueue);
+        setCursor(Qt::BusyCursor);
+        const application::PictureReader &reader = m_reader;
+        m_opening->setFuture(QtConcurrent::run(
+            // readSafely já trata as exceções; o que o clang-tidy vê é a cópia do resultado
+            // NOLINTNEXTLINE(bugprone-exception-escape)
+            [&reader, file] { return readSafely(reader, file); }));
+        return;
     }
-    m_openingPath = path;
-    setCursor(Qt::BusyCursor);
-    const application::PictureReader &reader = m_reader;
-    const std::filesystem::path file(path.toStdU16String());
-    // readSafely já trata as exceções; o que o clang-tidy vê é a cópia do resultado
-    // NOLINTNEXTLINE(bugprone-exception-escape)
-    m_opening->setFuture(QtConcurrent::run([&reader, file] { return readSafely(reader, file); }));
 }
 
 void MainWindow::showOpened(const QString &path, const Opened &opened)
@@ -1045,13 +1253,18 @@ void MainWindow::showOpened(const QString &path, const Opened &opened)
     Q_EMIT fileOpened(true);
 }
 
-void MainWindow::confirmDiscardAll(const std::function<void()> &proceed,
-    const std::shared_ptr<std::set<const application::OpenPicture *>> &given)
+void MainWindow::confirmDiscardAll(
+    const std::function<void()> &proceed, const std::shared_ptr<Confirmed> &given)
 {
+    if (m_editor->transform() != nullptr) {
+        m_editor->confirm();
+    }
     for (std::size_t index = 0; index < m_pictures->count(); ++index) {
         const application::OpenPicture &picture = m_pictures->at(index);
-        if (picture.history.isDirty() && !given->contains(&picture)) {
-            given->insert(&picture);
+        const auto confirmed = given->find(&picture);
+        if (picture.history.isDirty()
+            && (confirmed == given->end() || confirmed->second != picture.history.revision())) {
+            given->insert_or_assign(&picture, picture.history.revision());
             m_pictures->activate(index);
             showActive();
             confirmDiscard([this, proceed, given] { confirmDiscardAll(proceed, given); });
@@ -1063,6 +1276,9 @@ void MainWindow::confirmDiscardAll(const std::function<void()> &proceed,
 
 void MainWindow::confirmDiscard(const std::function<void()> &proceed)
 {
+    if (m_editor->transform() != nullptr) {
+        m_editor->confirm();
+    }
     if (!m_editor->isDirty()) {
         proceed();
         return;
@@ -1085,6 +1301,9 @@ void MainWindow::confirmDiscard(const std::function<void()> &proceed)
 
 void MainWindow::save(const std::function<void(bool)> &then)
 {
+    if (m_editor->transform() != nullptr) {
+        m_editor->confirm();
+    }
     const application::PictureSource &source = m_pictures->active().source;
     const auto path = application::savePathOf(source, m_editor->picture());
     if (!path.has_value()) {
@@ -1096,6 +1315,9 @@ void MainWindow::save(const std::function<void(bool)> &then)
 
 void MainWindow::saveAs(const std::function<void(bool)> &then)
 {
+    if (m_editor->transform() != nullptr) {
+        m_editor->confirm();
+    }
     const application::PictureSource &source = m_pictures->active().source;
     const application::SaveFormat format = application::saveAsFormatOf(source, m_editor->picture());
     const std::string untitled = tr("Untitled").toStdString();
@@ -1161,9 +1383,12 @@ void MainWindow::showWritten(const Written &written)
         statusBar()->showMessage(tr("A flat %1 copy was saved. Save as PSD to keep the layers.")
                 .arg(labelOf(m_savingTo.format)));
     }
+    // Uma cópia achatada ou uma revisão anterior não autoriza descartar a figura.
+    const bool complete = written.has_value() && m_savingEverything && picture != nullptr
+        && !picture->history.isDirty();
     Q_EMIT fileSaved(written.has_value());
     if (then) {
-        then(written.has_value());
+        then(complete);
     }
 }
 
