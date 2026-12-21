@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="title">
+  <title id="title">Voges Click</title>
+  <defs>
+    <clipPath id="shape"><path d="M303 0 H721 C825 0 883 12 932 48 C949 60 964 75 976 92 C1012 141 1024 199 1024 303 V721 C1024 825 1012 883 976 932 C964 949 949 964 932 976 C883 1012 825 1024 721 1024 H303 C199 1024 141 1012 92 976 C75 964 60 949 48 932 C12 883 0 825 0 721 V303 C0 199 12 141 48 92 C60 75 75 60 92 48 C141 12 199 0 303 0 Z"/></clipPath>
+    <clipPath id="letter"><path clip-rule="evenodd" d="M800 332 C743 242 648 183 531 183 C339 183 192 330 192 512 C192 701 340 844 531 844 C649 844 746 788 800 678 L695 603 C659 669 606 706 531 706 C424 706 350 626 350 512 C350 403 424 321 531 321 C608 321 660 357 695 415 Z"/></clipPath>
+    <linearGradient id="ground" x1="0.18" y1="0" x2="0.81" y2="1">
+      <stop offset="0" stop-color="#9119fb"/>
+      <stop offset="0.39" stop-color="#5709ce"/>
+      <stop offset="0.73" stop-color="#300296"/>
+      <stop offset="1" stop-color="#1a046d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="0.91">
+      <stop stop-color="#c75eff"/>
+      <stop offset=".57" stop-color="#9119fb" stop-opacity=".47"/>
+      <stop offset="1" stop-color="#9119fb" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0.32" y1="0" x2="0.64" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.65"/>
+      <stop offset="0.42" stop-color="#ffffff" stop-opacity="0.09"/>
+      <stop offset="0.78" stop-color="#1a046d" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#301368" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0.31" y1="0.84" x2="0.51" y2="0.54">
+      <stop offset="0" stop-color="#dbdaee"/>
+      <stop offset="0.24" stop-color="#eeedfa"/>
+      <stop offset="0.6" stop-color="#fcfcff"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="under" x1="0.2" y1="0.57" x2="0.75" y2="0.95">
+      <stop offset="0" stop-color="#ac69ff"/>
+      <stop offset="1" stop-color="#434cff"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0.53" y1="0.65" x2="0.47" y2="0.96">
+      <stop offset="0" stop-color="#8c37df"/>
+      <stop offset="1" stop-color="#e873ff"/>
+    </linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="18"/></filter>
+    <filter id="edge" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="7"/></filter>
+  </defs>
+  <g id="background" clip-path="url(#shape)">
+    <rect width="1024" height="1024" fill="url(#ground)"/>
+    <rect width="1024" height="1024" fill="url(#glow)"/>
+    <path d="M303 0 H721 C825 0 883 12 932 48 C949 60 964 75 976 92 C1012 141 1024 199 1024 303 V721 C1024 825 1012 883 976 932 C964 949 949 964 932 976 C883 1012 825 1024 721 1024 H303 C199 1024 141 1012 92 976 C75 964 60 949 48 932 C12 883 0 825 0 721 V303 C0 199 12 141 48 92 C60 75 75 60 92 48 C141 12 199 0 303 0 Z" fill="none" stroke="url(#rim)" stroke-width="18" filter="url(#edge)"/>
+    <path d="M303 0 H721 C825 0 883 12 932 48 C949 60 964 75 976 92 C1012 141 1024 199 1024 303 V721 C1024 825 1012 883 976 932 C964 949 949 964 932 976 C883 1012 825 1024 721 1024 H303 C199 1024 141 1012 92 976 C75 964 60 949 48 932 C12 883 0 825 0 721 V303 C0 199 12 141 48 92 C60 75 75 60 92 48 C141 12 199 0 303 0 Z" fill="none" stroke="url(#rim)" stroke-width="3"/>
+  </g>
+  <g id="monogram">
+    <path d="M800 332 C743 242 648 183 531 183 C339 183 192 330 192 512 C192 701 340 844 531 844 C649 844 746 788 800 678 L695 603 C659 669 606 706 531 706 C424 706 350 626 350 512 C350 403 424 321 531 321 C608 321 660 357 695 415 Z" transform="translate(0 19)" fill-rule="evenodd" fill="#301368" opacity=".46" filter="url(#soft)"/>
+    <path d="M800 332 C743 242 648 183 531 183 C339 183 192 330 192 512 C192 701 340 844 531 844 C649 844 746 788 800 678 L695 603 C659 669 606 706 531 706 C424 706 350 626 350 512 C350 403 424 321 531 321 C608 321 660 357 695 415 Z" transform="translate(0 5)" fill-rule="evenodd" fill="#301368" opacity=".32" filter="url(#edge)"/>
+    <g clip-path="url(#letter)">
+      <rect width="1024" height="1024" fill="url(#under)"/>
+      <path d="M192 484 C192 572 241 666 347 724 C463 787 584 798 677 793 L930 795 V40 H100 V484 Z" transform="translate(0 12)" fill="#301368" opacity=".62" filter="url(#edge)"/>
+      <path d="M192 484 C192 572 241 666 347 724 C463 787 584 798 677 793 L930 795 V40 H100 V484 Z" fill="url(#fold)"/>
+      <path d="M192 486 C192 607 294 655 416 713 C514 760 581 800 692 795 H947 V40 H94 V486 Z" transform="translate(0 15)" fill="#301368" opacity=".47" filter="url(#soft)"/>
+      <path d="M192 486 C192 607 294 655 416 713 C514 760 581 800 692 795 H947 V40 H94 V486 Z" transform="translate(0 6)" fill="#301368" opacity=".25" filter="url(#edge)"/>
+      <path d="M192 486 C192 607 294 655 416 713 C514 760 581 800 692 795 H947 V40 H94 V486 Z" fill="url(#paper)"/>
+    </g>
+  </g>
+</svg>
