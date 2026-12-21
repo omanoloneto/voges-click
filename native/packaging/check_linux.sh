@@ -16,6 +16,8 @@ curl -fsSL --retry 2 -o "$previous" \
 echo "f04d2c9a1556a790af1496fdf5439436ebc55d90c8a3b4c9ca1bc7580b1454ba  $previous" | sha256sum -c -
 sudo apt-get install -y "$previous"
 test "$(dpkg-query -W -f='${Version}' voges-click)" = 1.2.1
+# As bibliotecas gráficas já vêm no runner. O pacote precisa declará-las.
+dpkg-deb -f "$package" Depends | tr ',' '\n' | grep -Ex '[[:space:]]*libgles2([[:space:]].*)?'
 sudo apt-get install -y "$package"
 test "$(dpkg-query -W -f='${Version}' voges-click)" = "$version"
 test "$(readlink -f /usr/bin/voges-click)" = /usr/lib/voges-click/voges_click

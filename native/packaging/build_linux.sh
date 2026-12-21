@@ -48,5 +48,7 @@ dependencies=$(cd "$work" && dpkg-shlibdeps -O --ignore-missing-info \
     voges-click/updater/lib/*plugin.so | sed -n 's/^shlibs:Depends=//p')
 rmdir "$bundle/DEBIAN"
 test -n "$dependencies"
+# O Flutter do atualizador abre GLES com dlopen e consulta as preferências
+# do GTK. dpkg-shlibdeps não detecta essas dependências em um Debian mínimo.
 "$here/../../packaging/linux/build_deb.sh" "$version" "$bundle" "$output" \
-    "$dependencies, libssl3t64 | libssl3, pkexec, ca-certificates"
+    "$dependencies, libgles2, gsettings-desktop-schemas, libssl3t64 | libssl3, pkexec, ca-certificates"
