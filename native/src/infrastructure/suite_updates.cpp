@@ -62,8 +62,9 @@ bool startHelper(const QString &helper, application::InterfaceLanguage language)
 {
     QProcess process;
     auto environment = QProcessEnvironment::systemEnvironment();
+    const auto code = application::languageCode(language);
     environment.insert(u"VOGES_CLICK_LANGUAGE"_s,
-        QString::fromLatin1(application::languageCode(language).data(), 2));
+        QString::fromLatin1(code.data(), static_cast<qsizetype>(code.size())));
     process.setProcessEnvironment(environment);
     QStringList arguments {u"--voges-updater"_s};
 #ifdef Q_OS_WIN
