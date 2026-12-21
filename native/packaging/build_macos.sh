@@ -46,5 +46,13 @@ for plugin in platforms/qcocoa styles/qmacstyle tls/qsecuretransportbackend \
 done
 printf '[Paths]\nPlugins = PlugIns\n' > "$app/Contents/Resources/qt.conf"
 macdeployqt "$app" -no-plugins "${args[@]}"
+# macdeployqt muda as referências das bibliotecas em cada arquitetura.
+# Assina os binários modificados antes de selar o editor e o helper.
+for binary in "$app/Contents/PlugIns"/*/*.dylib "$app/Contents/Frameworks"/*.dylib \
+    "$app/Contents/Frameworks"/*.framework; do
+    if [[ -e "$binary" && ! -L "$binary" ]]; then
+        codesign --force --sign - "$binary"
+    fi
+done
 "$root/packaging/macos/embed_updater.sh" "$helper" "$app" "$root/macos/Runner/Release.entitlements"
 "$root/packaging/macos/build_dmg.sh" "$app" "$output"
