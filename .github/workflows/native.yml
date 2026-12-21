@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       skip_psd:
-        description: Skip PSD tests and the file reader fuzzing job for this manual run
+        description: Skip PSD, mixed image file tests and reader fuzzing for this manual run
         type: boolean
         default: false
 
@@ -25,7 +25,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  CTEST_FILTER: ${{ inputs.skip_psd && '-E psd' || '' }}
+  # tst_image_files também lê e grava pequenos exemplos de PSD.
+  CTEST_EXCLUDE: ${{ inputs.skip_psd && 'psd|tst_image_files' || '^$' }}
   # o código compila a partir do Qt 6.8; a CI fixa o 6.10 porque o 6.8 aberto parou no 6.8.3, que não
   # liga com o Xcode atual (framework AGL removido do SDK), e o aqtinstall ainda não acha o 6.11 do Windows
   QT_VERSION: 6.10.3
@@ -83,7 +84,7 @@ jobs:
         run: |
           cmake --preset release
           cmake --build --preset release
-          ctest --preset release $CTEST_FILTER
+          ctest --preset release -E "$CTEST_EXCLUDE"
 
       - name: Benchmark
         if: runner.os != 'Windows'
@@ -99,7 +100,7 @@ jobs:
           set PATH=%CMAKE_PREFIX_PATH%\bin;%PATH%
           cmake --preset release || exit /b 1
           cmake --build --preset release || exit /b 1
-          ctest --preset release %CTEST_FILTER% || exit /b 1
+          ctest --preset release -E "%CTEST_EXCLUDE%" || exit /b 1
           cmake --build --preset release --target benchmark || exit /b 1
 
   sanitizers:
@@ -131,7 +132,7 @@ jobs:
         run: |
           cmake --preset asan
           cmake --build --preset asan
-          ctest --preset asan $CTEST_FILTER
+          ctest --preset asan -E "$CTEST_EXCLUDE"
 
   checks:
     name: Format, clang-tidy, clazy and translations

@@ -48,3 +48,24 @@ try {
 } finally {
     if (-not $app.HasExited) { $null = $app.CloseMainWindow() }
 }
+
+# A cópia temporária deve iniciar mesmo se não puder limpar execuções antigas.
+# A sessão sem LOCALAPPDATA exibe a falha de acesso sem consultar a rede.
+$temporary = Join-Path ([IO.Path]::GetTempPath()) "voges-updater-$([guid]::NewGuid())"
+New-Item -ItemType Directory -Path $temporary | Out-Null
+Copy-Item -Recurse (Join-Path $location 'updater') "$temporary\app"
+$editor = (Resolve-Path (Join-Path $location 'voges_click.exe')).Path
+$arguments = @('--voges-updater', ('"--relaunch={0}"' -f $editor))
+$updater = Start-Process "$temporary\app\voges_updater.exe" -WorkingDirectory $temporary `
+    -ArgumentList $arguments -Environment @{ LOCALAPPDATA = $null } -PassThru
+try {
+    for ($i = 0; $i -lt 45; $i++) {
+        Start-Sleep -Seconds 1
+        $updater.Refresh()
+        if ($updater.HasExited) { throw "Updater exited with code $($updater.ExitCode)" }
+        if ($updater.MainWindowTitle -eq 'Voges Updater') { break }
+    }
+    if ($updater.MainWindowTitle -ne 'Voges Updater') { throw 'Updater window did not open' }
+} finally {
+    if (-not $updater.HasExited) { $updater.Kill() }
+}

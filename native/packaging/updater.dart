@@ -17,6 +17,8 @@ Future<void> main(List<String> arguments) async {
       await launcher.cleanUp();
     } on FileSystemException {
       // Um arquivo temporário ocupado não impede uma atualização.
+    } on StateError {
+      // Sem LOCALAPPDATA, a sessão informa a falha e oferece reabrir o editor.
     }
     return runUpdater(arguments: arguments, host: vogesClick, locale: locale);
   }
