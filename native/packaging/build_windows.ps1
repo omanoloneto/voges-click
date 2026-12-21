@@ -10,7 +10,7 @@ $helper = Join-Path $stage 'updater'
 
 if (Test-Path $stage) { throw "Use a clean staging folder at $stage" }
 New-Item -ItemType Directory -Path $stage | Out-Null
-Copy-Item "$root\native\build\release\src\app\voges_click.exe" $editor
+Copy-Item "$root\native\build\release\voges_click.exe" $editor
 Copy-Item -Recurse $Updater $helper
 & "$env:CMAKE_PREFIX_PATH\bin\windeployqt.exe" --release --no-translations --no-compiler-runtime $editor
 if ($LASTEXITCODE -ne 0) { throw 'Qt deployment failed' }
