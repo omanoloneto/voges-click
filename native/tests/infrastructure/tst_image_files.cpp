@@ -108,6 +108,22 @@ private Q_SLOTS:
         }
     }
 
+    void pngKeepsStraightAlphaAtATileBoundary()
+    {
+        QImage image(tileSize + 1, tileSize + 1, QImage::Format_RGBA8888);
+        image.fill(Qt::transparent);
+        image.setPixel(tileSize - 1, 0, qRgba(200, 100, 70, 1));
+        image.setPixel(tileSize, tileSize, qRgba(1, 2, 3, 128));
+
+        const auto read = ImageFileReader::read(encoded(image, "png"));
+
+        QVERIFY(read.has_value());
+        const auto &pixels = read->document.layers().front().pixels;
+        QCOMPARE(pixels.tiles().size(), std::size_t {2});
+        QCOMPARE(pixels.pixel(tileSize - 1, 0), (Rgba {.r = 200, .g = 100, .b = 70, .a = 1}));
+        QCOMPARE(pixels.pixel(tileSize, tileSize), (Rgba {.r = 1, .g = 2, .b = 3, .a = 128}));
+    }
+
     void aFileIsReadFromItsPath()
     {
         const auto read = ImageFileReader().readFile(

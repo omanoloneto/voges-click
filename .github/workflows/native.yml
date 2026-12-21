@@ -11,6 +11,11 @@ on:
   schedule:
     - cron: '17 4 * * *'
   workflow_dispatch:
+    inputs:
+      skip_psd:
+        description: Skip PSD tests and the file reader fuzzing job for this manual run
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,6 +25,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  CTEST_FILTER: ${{ inputs.skip_psd && '-E psd' || '' }}
   # o código compila a partir do Qt 6.8; a CI fixa o 6.10 porque o 6.8 aberto parou no 6.8.3, que não
   # liga com o Xcode atual (framework AGL removido do SDK), e o aqtinstall ainda não acha o 6.11 do Windows
   QT_VERSION: 6.10.3
@@ -77,7 +83,7 @@ jobs:
         run: |
           cmake --preset release
           cmake --build --preset release
-          ctest --preset release
+          ctest --preset release $CTEST_FILTER
 
       - name: Benchmark
         if: runner.os != 'Windows'
@@ -93,7 +99,7 @@ jobs:
           set PATH=%CMAKE_PREFIX_PATH%\bin;%PATH%
           cmake --preset release || exit /b 1
           cmake --build --preset release || exit /b 1
-          ctest --preset release || exit /b 1
+          ctest --preset release %CTEST_FILTER% || exit /b 1
           cmake --build --preset release --target benchmark || exit /b 1
 
   sanitizers:
@@ -125,7 +131,7 @@ jobs:
         run: |
           cmake --preset asan
           cmake --build --preset asan
-          ctest --preset asan
+          ctest --preset asan $CTEST_FILTER
 
   checks:
     name: Format, clang-tidy, clazy and translations
@@ -190,6 +196,7 @@ jobs:
           ! grep -qE 'warning:|error:' clazy.log
 
   fuzz:
+    if: ${{ !inputs.skip_psd }}
     name: Fuzz the file readers
     runs-on: ubuntu-24.04
     # dois minutos por leitor em cada pull request; uma hora por leitor à noite

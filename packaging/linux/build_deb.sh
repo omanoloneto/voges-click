@@ -16,7 +16,12 @@ mkdir -p "$root/DEBIAN" "$root/usr/lib/voges-click" "$root/usr/bin" \
 cp -r "$bundle/." "$root/usr/lib/voges-click/"
 ln -s ../lib/voges-click/voges_click "$root/usr/bin/voges-click"
 install -m 644 "$here/$app_id.desktop" "$root/usr/share/applications/"
-convert "$here/../../assets/icon/icon_rounded.png" -resize 256x256 \
+if [[ -n "${4:-}" ]]; then
+  sed -i 's/^Exec=voges-click %f$/Exec=voges-click %F/' "$root/usr/share/applications/$app_id.desktop"
+fi
+image_tool=convert
+if command -v magick >/dev/null; then image_tool=magick; fi
+"$image_tool" "$here/../../assets/icon/icon_rounded.png" -resize 256x256 \
   "$root/usr/share/icons/hicolor/256x256/apps/$app_id.png"
 
 # zenity (or kdialog) provides the open and save dialogs for file_picker
@@ -26,7 +31,7 @@ Version: $version
 Section: graphics
 Priority: optional
 Architecture: amd64
-Depends: libgtk-3-0t64 | libgtk-3-0, zenity | kdialog
+Depends: ${4:-libgtk-3-0t64 | libgtk-3-0, zenity | kdialog}
 Maintainer: omanoloneto <mano.afonso93@gmail.com>
 Homepage: https://omanoloneto.pro/voges/click/
 Description: image editor with layers

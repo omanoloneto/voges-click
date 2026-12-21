@@ -23,7 +23,8 @@ public:
 
     // Figura nova: ela aparece inteira.
     void setPicture(int width, int height);
-    // O canvas mudou de tamanho: o meio da vista continua no mesmo lugar da figura.
+    // Mantém a figura ajustada à vista até a pessoa escolher um zoom ou arrastar.
+    // Depois, o meio da vista continua no mesmo lugar da figura.
     void setView(double width, double height);
 
     [[nodiscard]] double zoom() const noexcept { return m_zoom; }
@@ -51,6 +52,7 @@ private:
     double m_viewWidth = 1;
     double m_viewHeight = 1;
     double m_zoom = 1;
+    bool m_fitted = false;
     domain::Point m_origin;
 };
 

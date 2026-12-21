@@ -59,6 +59,11 @@ void Viewport::setView(double width, double height)
     const domain::Point middle = toPicture({.x = m_viewWidth / 2, .y = m_viewHeight / 2});
     m_viewWidth = std::max(1.0, width);
     m_viewHeight = std::max(1.0, height);
+    // A folha inicial chega antes do layout, quando a vista ainda mede 1 × 1.
+    if (m_fitted) {
+        fit();
+        return;
+    }
     m_origin = {
         .x = m_viewWidth / 2 - middle.x * m_zoom, .y = m_viewHeight / 2 - middle.y * m_zoom};
     keepInside();
@@ -73,12 +78,14 @@ double Viewport::fittingZoom() const
 
 void Viewport::fit()
 {
+    m_fitted = true;
     m_zoom = fittingZoom();
     keepInside();
 }
 
 void Viewport::zoomAt(double zoom, domain::Point anchor)
 {
+    m_fitted = false;
     const domain::Point under = toPicture(anchor);
     m_zoom = clampZoom(zoom);
     m_origin = {.x = anchor.x - under.x * m_zoom, .y = anchor.y - under.y * m_zoom};
@@ -87,6 +94,7 @@ void Viewport::zoomAt(double zoom, domain::Point anchor)
 
 void Viewport::panBy(domain::Point delta)
 {
+    m_fitted = false;
     m_origin = m_origin + delta;
     keepInside();
 }

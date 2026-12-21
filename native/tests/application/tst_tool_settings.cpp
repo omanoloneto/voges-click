@@ -58,6 +58,19 @@ private Q_SLOTS:
         QCOMPARE(tools.foreground().a, std::uint8_t {255});
     }
 
+    void onlyPaintingToolsHaveTheirOwnOpacity()
+    {
+        ToolSettings tools;
+        for (const auto tool : toolOrder) {
+            tools.setTool(tool);
+            const bool paints = tool == Tool::Brush || tool == Tool::Pencil || tool == Tool::Eraser
+                || tool == Tool::Gradient || tool == Tool::Fill || tool == Tool::Line
+                || tool == Tool::Rectangle || tool == Tool::Ellipse;
+            QCOMPARE(tools.usesOpacity(), paints);
+            QCOMPARE(tools.picksWithAlt(), paints && tool != Tool::Eraser);
+        }
+    }
+
     void colorsSwapAndReset()
     {
         ToolSettings tools;
@@ -70,11 +83,14 @@ private Q_SLOTS:
         QCOMPARE(tools.background(), white);
     }
 
-    void sizesStepByATenthAndStayInRange()
+    void sizesStepByFifteenPercentAndStayInRange()
     {
         ToolSettings tools;
         tools.stepSize(1);
-        QCOMPARE(tools.size(), 13.0);
+        QCOMPARE(tools.size(), 14.0);
+        tools.setSize(100);
+        tools.stepSize(-1);
+        QCOMPARE(tools.size(), 85.0);
         tools.setSize(3);
         tools.stepSize(-1);
         QCOMPARE(tools.size(), 2.0);
@@ -88,7 +104,7 @@ private Q_SLOTS:
     {
         ToolSettings tools;
         tools.stepHardness(-1);
-        QCOMPARE(tools.hardness(), 0.5);
+        QCOMPARE(tools.hardness(), 0.55);
         tools.stepHardness(1);
         tools.stepHardness(1);
         tools.stepHardness(1);

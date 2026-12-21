@@ -39,7 +39,7 @@ private:
     QListWidget *m_list = nullptr;
     QLabel *m_opacityLabel = nullptr;
     QSlider *m_opacity = nullptr;
-    QLabel *m_blendLabel = nullptr;
+    QLabel *m_opacityValue = nullptr;
     QComboBox *m_blend = nullptr;
     QToolBar *m_buttons = nullptr;
     bool m_refreshing = false;

@@ -1,4 +1,6 @@
 add_library(click_application STATIC
+    color_adjustment.cpp
+    color_adjustment.h
     fill.cpp
     fill.h
     floating_piece.cpp
@@ -34,6 +36,8 @@ add_library(click_application STATIC
     tile_painting.h
     tool_settings.cpp
     tool_settings.h
+    updates.cpp
+    updates.h
     workers.h
 )
 target_include_directories(click_application PUBLIC ..)

@@ -1,8 +1,11 @@
 #pragma once
 
+#include "domain/color.h"
+
 #include <QDockWidget>
 
-class QLabel;
+#include <vector>
+
 class QToolButton;
 
 namespace click::ui {
@@ -26,13 +29,14 @@ private:
     void refresh();
     void retranslate();
     void chooseColor(bool background);
+    void setColor(domain::Rgba color, bool background);
 
     PictureEditor &m_editor;
     Prompts &m_prompts;
     QToolButton *m_foreground = nullptr;
     QToolButton *m_background = nullptr;
     QToolButton *m_swap = nullptr;
-    QLabel *m_hint = nullptr;
+    std::vector<QToolButton *> m_swatches;
 };
 
 } // namespace click::ui

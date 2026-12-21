@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/color_adjustment.h"
 #include "application/floating_piece.h"
 #include "application/mark_drag.h"
 #include "application/open_pictures.h"
@@ -78,6 +79,9 @@ public:
     void confirm();
     // Esc: desiste da transformação ou do corte; sem nenhum dos dois, tira a seleção.
     void cancel();
+
+    // Guarda os pixels e a seleção em que os ajustes de cor vão trabalhar.
+    [[nodiscard]] application::ColorAdjustment beginAdjustment();
 
     // Id que não é de nenhuma camada é ignorado.
     void setActiveLayer(int id);

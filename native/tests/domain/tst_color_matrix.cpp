@@ -60,6 +60,19 @@ private Q_SLOTS:
         QCOMPARE(dark, (Rgba {.r = 0, .g = 0, .b = 0, .a = 255}));
     }
 
+    void adjustingATileLeavesTransparentAndOutOfBoundsColorsIntact()
+    {
+        const Rgba color {.r = 9, .g = 210, .b = 67, .a = 128};
+        const Rgba invisible {.r = 231, .a = 0};
+        RgbaImage tile(3, 1);
+        tile.fill(color);
+        tile.setPixel(0, 0, invisible);
+        adjustColors(tile, {.right = 2, .bottom = 1}, invertMatrix);
+        QCOMPARE(tile.pixel(0, 0), invisible);
+        QCOMPARE(tile.pixel(1, 0), applyColorMatrix(invertMatrix, color));
+        QCOMPARE(tile.pixel(2, 0), color);
+    }
+
     void grayscaleOfAGrayIsTheSameGray()
     {
         const Rgba gray {.r = 128, .g = 128, .b = 128, .a = 255};

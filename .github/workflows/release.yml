@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      qt_only:
+        description: Build and check only the Qt installers
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,19 +28,25 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.pubspec.outputs.version }}
+      qt_version: ${{ steps.pubspec.outputs.qt_version }}
     steps:
       - uses: actions/checkout@v4
       - id: pubspec
-        name: Version from pubspec
+        name: Match the tag to its editor
         run: |
           VERSION=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
+          qt=$(sed -n 's/^project(VogesClick VERSION \([0-9.]*\) LANGUAGES .*)$/\1/p' native/CMakeLists.txt)
+          [[ "$qt" =~ ^2\.[0-9]+\.[0-9]+$ ]]
+          echo "qt_version=$qt" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_NAME" == v2.* ]]; then VERSION=$qt; fi
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::pubspec.yaml says $VERSION, but the tag is $GITHUB_REF_NAME"
+            echo "::error::Editor says $VERSION, but the tag is $GITHUB_REF_NAME"
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
   linux:
+    if: (github.ref_type != 'tag' && !inputs.qt_only) || startsWith(github.ref_name, 'v1.')
     name: Linux
     needs: version
     # the binary needs the glibc of the system it was built on: built on 22.04, the .deb runs on Debian 12 and Mint 21
@@ -76,6 +87,7 @@ jobs:
           if-no-files-found: error
 
   macos:
+    if: (github.ref_type != 'tag' && !inputs.qt_only) || startsWith(github.ref_name, 'v1.')
     name: macOS
     needs: version
     runs-on: macos-latest
@@ -131,6 +143,7 @@ jobs:
           if-no-files-found: error
 
   windows:
+    if: (github.ref_type != 'tag' && !inputs.qt_only) || startsWith(github.ref_name, 'v1.')
     name: Windows
     needs: version
     runs-on: windows-latest
@@ -171,10 +184,124 @@ jobs:
           path: build/installer/VogesClick-windows-setup.exe
           if-no-files-found: error
 
+  qt:
+    name: Qt installer (${{ matrix.platform }})
+    needs: version
+    if: github.ref_type != 'tag' || startsWith(github.ref_name, 'v2.')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux, os: ubuntu-24.04, host: linux, arch: linux_gcc_64, dir: gcc_64, asset: voges-click-linux-amd64.deb }
+          - { platform: macos, os: macos-latest, host: mac, arch: clang_64, dir: macos, asset: VogesClick-macos.dmg }
+          - { platform: windows, os: windows-latest, host: windows, arch: win64_msvc2022_64, dir: msvc2022_64, asset: VogesClick-windows-setup.exe }
+    env:
+      VERSION: ${{ needs.version.outputs.qt_version }}
+      QT_VERSION: 6.10.3
+      AQT_VERSION: 3.3.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read the shared updater revision
+        id: upstream
+        shell: bash
+        run: |
+          ref=$(sed -n '/^  voges_updater:$/,/^    version:/s/^      resolved-ref: "\([0-9a-f]*\)"$/\1/p' pubspec.lock)
+          [[ "$ref" =~ ^[a-f0-9]{40}$ ]]
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: omanoloneto/voges-word
+          ref: ${{ steps.upstream.outputs.ref }}
+          path: native/build/word
+          sparse-checkout: packages/voges_updater
+          persist-credentials: false
+      - name: Linux deployment tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang libgtk-3-dev imagemagick pkg-config liblzma-dev \
+            zlib1g-dev libgl1-mesa-dev libxkbcommon-x11-dev libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-render-util0 patchelf dpkg-dev xvfb xauth \
+            libgl1-mesa-dri xdotool desktop-file-utils
+      - if: runner.os == 'macOS'
+        run: brew install ninja
+      - name: Install the same Qt as native CI
+        shell: bash
+        run: |
+          python3 -m pip install --user --break-system-packages "aqtinstall==$AQT_VERSION"
+          python3 -m aqt install-qt ${{ matrix.host }} desktop "$QT_VERSION" ${{ matrix.arch }} \
+            -m qtimageformats qtshadertools --outputdir "$RUNNER_TEMP/qt"
+          echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/qt/$QT_VERSION/${{ matrix.dir }}" >> "$GITHUB_ENV"
+      - if: runner.os == 'Linux'
+        run: native/ci/qt-image-formats.sh "$CMAKE_PREFIX_PATH" "$QT_VERSION"
+      - name: Build the standalone Voges Updater
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          flutter_bin=$(cd "$RUNNER_TEMP/flutter/bin" && pwd)
+          export PATH="$flutter_bin:$PATH"
+          native/packaging/build_updater.sh "${{ matrix.platform }}" native/build/word/packages/voges_updater "$VERSION"
+      - name: Build the Qt editor
+        if: runner.os != 'Windows'
+        working-directory: native
+        run: |
+          if [[ "$RUNNER_OS" = macOS ]]; then
+            cmake --preset release -DBUILD_TESTING=OFF -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          else
+            cmake --preset release -DBUILD_TESTING=OFF
+          fi
+          cmake --build --preset release --target voges-click
+      - name: Build the Qt editor with MSVC
+        if: runner.os == 'Windows'
+        working-directory: native
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set VS=%%i
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          set PATH=%CMAKE_PREFIX_PATH%\bin;%PATH%
+          cmake --preset release -DBUILD_TESTING=OFF || exit /b 1
+          cmake --build --preset release --target voges-click || exit /b 1
+      - name: Bundle the Linux package and check an upgrade
+        if: runner.os == 'Linux'
+        run: |
+          native/packaging/build_linux.sh "$VERSION" native/build/release/src/app/voges-click \
+            native/build/word/packages/voges_updater/build/linux/x64/release/bundle \
+            "$CMAKE_PREFIX_PATH" "$PWD/voges-click-linux-amd64.deb"
+          native/packaging/check_linux.sh "$VERSION" "$PWD/voges-click-linux-amd64.deb"
+      - name: Embed the helper and check the Mac disk image
+        if: runner.os == 'macOS'
+        run: |
+          export PATH="$CMAKE_PREFIX_PATH/bin:$RUNNER_TEMP/flutter/bin:$PATH"
+          export UPDATER_DIR="$PWD/native/build/word/packages/voges_updater"
+          native/packaging/build_macos.sh native/build/release/src/app/voges-click.app \
+            "native/build/word/packages/voges_updater/build/macos/Build/Products/Release/Voges Updater.app" \
+            "$PWD/VogesClick-macos.dmg"
+          native/packaging/check_macos.sh "$VERSION" "$PWD/VogesClick-macos.dmg"
+      - name: Build the per-user installer and check an upgrade
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          native/packaging/build_windows.ps1 -Version $env:VERSION -Updater native/build/word/packages/voges_updater/build/windows/x64/runner/Release
+          Copy-Item build/installer/VogesClick-windows-setup.exe .
+          native/packaging/check_windows.ps1 -Version $env:VERSION -Installer "$PWD\VogesClick-windows-setup.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qt-${{ matrix.platform }}
+          path: ${{ matrix.asset }}
+          if-no-files-found: error
+
   release:
     name: Publish
-    if: github.ref_type == 'tag'
-    needs: [version, linux, macos, windows]
+    if: |
+      always() && !cancelled() && github.ref_type == 'tag' && needs.version.result == 'success' &&
+      ((startsWith(github.ref_name, 'v2.') && needs.qt.result == 'success') ||
+       (startsWith(github.ref_name, 'v1.') && needs.linux.result == 'success' &&
+        needs.macos.result == 'success' && needs.windows.result == 'success'))
+    needs: [version, linux, macos, windows, qt]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -204,9 +331,11 @@ jobs:
       # the key the apps trust, which never leaves the owner's Mac
       - name: Create the draft release
         run: |
+          notes=packaging/release-notes.md
+          if [[ "$VERSION" == 2.* ]]; then notes=native/packaging/release-notes.md; fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --draft --verify-tag \
-            --title "Voges Click $VERSION" --notes-file packaging/release-notes.md \
+            --title "Voges Click $VERSION" --notes-file "$notes" \
             dist/VogesClick-macos.dmg dist/VogesClick-windows-setup.exe \
             dist/voges-click-linux-amd64.deb dist/SHA256SUMS.txt
           {

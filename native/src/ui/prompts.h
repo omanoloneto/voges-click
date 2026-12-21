@@ -5,6 +5,7 @@
 
 #include <QSize>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <optional>
@@ -44,6 +45,8 @@ public:
     virtual ~Prompts() = default;
 
     [[nodiscard]] virtual UnsavedChoice askToSave(QWidget *parent, const QString &name) = 0;
+    [[nodiscard]] virtual QStringList chooseOpenFiles(
+        QWidget *parent, const QString &title, const QString &filter) = 0;
     // Vazio quando a pessoa desistiu.
     [[nodiscard]] virtual std::optional<ChosenFile> chooseSaveFile(
         QWidget *parent, const QString &suggestedName, application::SaveFormat format) = 0;

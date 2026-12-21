@@ -17,6 +17,8 @@ qt_add_library(click_infrastructure STATIC
     qt_text_renderer.cpp
     qt_text_renderer.h
     settings_language_store.cpp
+    suite_updates.cpp
+    suite_updates.h
     thread_pool_workers.cpp
     thread_pool_workers.h
     tga_reader.cpp
@@ -24,5 +26,5 @@ qt_add_library(click_infrastructure STATIC
     settings_language_store.h
 )
 target_include_directories(click_infrastructure PUBLIC ..)
-target_link_libraries(click_infrastructure PUBLIC click_application Qt6::Core Qt6::Gui PRIVATE Qt6::Concurrent click_zlib)
+target_link_libraries(click_infrastructure PUBLIC click_application Qt6::Core Qt6::Gui Qt6::Network PRIVATE Qt6::Concurrent click_zlib)
 click_enable_warnings(click_infrastructure)

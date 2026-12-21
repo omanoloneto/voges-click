@@ -2,11 +2,13 @@
 
 #include "application/layer_commands.h"
 #include "domain/blend_mode.h"
+#include "ui/editor_style.h"
+#include "ui/layer_delegate.h"
 #include "ui/picture_editor.h"
 
 #include <QComboBox>
 #include <QEvent>
-#include <QFormLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
 #include <QSlider>
@@ -75,30 +77,47 @@ LayersPanel::LayersPanel(PictureEditor &editor, QWidget *parent)
     , m_list(new QListWidget(this))
     , m_opacityLabel(new QLabel(this))
     , m_opacity(new QSlider(Qt::Horizontal, this))
-    , m_blendLabel(new QLabel(this))
+    , m_opacityValue(new QLabel(this))
     , m_blend(new QComboBox(this))
     , m_buttons(new QToolBar(this))
 {
     setObjectName(u"layersPanel"_s);
     setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetClosable);
+    setPanelHeader(*this);
     m_list->setObjectName(u"layerList"_s);
+    m_list->setItemDelegate(new LayerDelegate(editor, m_list));
+    m_list->setUniformItemSizes(true);
+    m_list->setMouseTracking(true);
+    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_list->setDragDropMode(QAbstractItemView::InternalMove);
     m_list->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     m_opacity->setObjectName(u"layerOpacity"_s);
     m_opacity->setRange(0, 100);
+    m_opacityLabel->setBuddy(m_opacity);
+    m_opacityValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_opacityValue->setMinimumWidth(m_opacityValue->fontMetrics().horizontalAdvance(u"100%"_s));
     m_blend->setObjectName(u"layerBlend"_s);
     for (const domain::BlendMode mode : domain::blendModes) {
         m_blend->addItem(QString(), static_cast<int>(mode));
     }
     m_buttons->setObjectName(u"layerButtons"_s);
-    m_buttons->setIconSize({16, 16});
+    m_buttons->setIconSize({19, 19});
 
     auto *body = new QWidget(this);
-    auto *form = new QFormLayout;
-    form->addRow(m_blendLabel, m_blend);
-    form->addRow(m_opacityLabel, m_opacity);
+    auto *opacity = new QHBoxLayout;
+    opacity->setSpacing(10);
+    opacity->addWidget(m_opacityLabel);
+    opacity->addWidget(m_opacity, 1);
+    opacity->addWidget(m_opacityValue);
+    auto *form = new QVBoxLayout;
+    form->setContentsMargins(14, 3, 14, 12);
+    form->setSpacing(10);
+    form->addWidget(m_blend);
+    form->addLayout(opacity);
     auto *column = new QVBoxLayout(body);
-    column->setContentsMargins(6, 6, 6, 6);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
     column->addLayout(form);
     column->addWidget(m_list, 1);
     column->addWidget(m_buttons);
@@ -147,7 +166,8 @@ void LayersPanel::retranslate()
 {
     setWindowTitle(tr("Layers"));
     m_opacityLabel->setText(tr("Opacity"));
-    m_blendLabel->setText(tr("Blend mode"));
+    m_blend->setToolTip(tr("Blend mode"));
+    m_blend->setAccessibleName(m_blend->toolTip());
     for (int index = 0; index < m_blend->count(); ++index) {
         m_blend->setItemText(
             index, nameOf(static_cast<domain::BlendMode>(m_blend->itemData(index).toInt())));
@@ -189,7 +209,10 @@ void LayersPanel::refresh()
     m_list->setCurrentRow(count - 1 - static_cast<int>(history.activeLayerIndex()));
     const domain::Layer &active = history.activeLayer();
     m_opacity->setValue(static_cast<int>(std::lround(active.opacity * 100)));
+    m_opacityValue->setText(tr("%1%").arg(m_opacity->value()));
     m_blend->setCurrentIndex(m_blend->findData(static_cast<int>(active.blend)));
+    // Uma pincelada muda a miniatura sem tocar no nome nem na visibilidade da camada.
+    m_list->viewport()->update();
     m_refreshing = false;
 }
 

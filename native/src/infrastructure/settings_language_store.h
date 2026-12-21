@@ -11,6 +11,10 @@ public:
     // O QSettings é de quem chama e precisa viver mais que este objeto.
     explicit SettingsLanguageStore(QSettings &settings);
 
+    // O 1.x usa NSUserDefaults no macOS e shared_preferences.json nos demais sistemas.
+    void migrate();
+    void migrateFrom(const QString &preferencesFile);
+
     [[nodiscard]] std::optional<application::InterfaceLanguage> chosenLanguage() const override;
     void setChosenLanguage(std::optional<application::InterfaceLanguage> language) override;
 

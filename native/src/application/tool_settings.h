@@ -111,7 +111,7 @@ public:
 
     [[nodiscard]] double size() const noexcept { return m_size; }
     void setSize(double size) noexcept;
-    // Maior ou menor em passos de 10 %, como os colchetes do 1.x.
+    // Maior ou menor em passos de 15 %, como os colchetes do 1.x.
     void stepSize(int direction) noexcept;
 
     // De 0 (todo borrado) a 1 (borda nítida).
@@ -121,6 +121,8 @@ public:
     void stepHardness(int direction) noexcept;
 
     [[nodiscard]] double opacity() const noexcept { return m_opacity; }
+    [[nodiscard]] bool usesOpacity() const noexcept;
+    [[nodiscard]] bool picksWithAlt() const noexcept;
     void setOpacity(double opacity) noexcept;
 
     // O quanto uma cor pode se afastar da clicada e ainda receber o balde, de 0 a 255.

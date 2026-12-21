@@ -5,9 +5,11 @@
 #include "domain/rgba_image.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace click::domain {
@@ -34,7 +36,13 @@ public:
     // Uma cor só. Tiles iguais são um único tile.
     [[nodiscard]] static TiledImage filled(int width, int height, Rgba color);
 
+    // Cópias idênticas na mesma imagem dividem o mesmo tile.
     [[nodiscard]] static TiledImage fromImage(const RgbaImage &image);
+
+    // Lê sem reter o buffer. São height linhas de stride bytes, cada uma
+    // começando com width pixels RGBA de alfa reto.
+    [[nodiscard]] static TiledImage fromRgba(
+        int width, int height, std::span<const std::uint8_t> pixels, std::size_t stride);
 
     [[nodiscard]] int width() const noexcept { return m_width; }
     [[nodiscard]] int height() const noexcept { return m_height; }
@@ -53,6 +61,9 @@ public:
         SharedTile tile;
     };
     [[nodiscard]] std::vector<PlacedTile> placedTiles() const;
+
+    // A mesma grade com os tiles indicados trocados. Posições vindas de placedTiles().
+    [[nodiscard]] TiledImage withTiles(std::span<const PlacedTile> replacements) const;
 
     // A imagem com patch em (x, y) no lugar do que havia ali; o que sobra para
     // fora é ignorado. Com changes, os tiles que ele diz não mudarem ficam como estão.

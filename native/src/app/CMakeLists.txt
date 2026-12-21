@@ -9,3 +9,17 @@ set_target_properties(voges-click PROPERTIES
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
     MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
 )
+
+if(WIN32)
+    set_target_properties(voges-click PROPERTIES OUTPUT_NAME voges_click)
+    configure_file(windows.rc.in generated/windows.rc @ONLY)
+    target_sources(voges-click PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/windows.rc")
+endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    qt_add_resources(voges-click "desktop_icon"
+        PREFIX "/"
+        BASE "${PROJECT_SOURCE_DIR}/../assets/icon"
+        FILES "${PROJECT_SOURCE_DIR}/../assets/icon/icon_rounded.png"
+    )
+endif()

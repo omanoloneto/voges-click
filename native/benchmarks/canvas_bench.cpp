@@ -2,7 +2,7 @@
 // passos de benchmark/large_picture.dart do 1.x que o canvas já sabe fazer,
 // um movimento do ponteiro por quadro. Deixe a janela na frente enquanto roda.
 //
-//   bench_canvas [fit|actual|view ...]
+//   bench_canvas [fit|actual|view|check|switch ...]
 #include "application/image_clipboard.h"
 #include "application/interface_language.h"
 #include "application/language_choice.h"
@@ -126,6 +126,12 @@ public:
         static_cast<void>(parent);
         static_cast<void>(name);
         return ui::UnsavedChoice::Discard;
+    }
+
+    [[nodiscard]] QStringList chooseOpenFiles(
+        QWidget * /*parent*/, const QString & /*title*/, const QString & /*filter*/) override
+    {
+        return {};
     }
 
     [[nodiscard]] std::optional<ui::ChosenFile> chooseSaveFile(
@@ -449,6 +455,27 @@ void check(Bench &bench, const domain::Document &picture, QPointF center)
             .c_str());
 }
 
+// Interrompe o envio de uma figura grande com outra de uma só textura.
+// A GPU precisa mostrar a segunda no primeiro quadro, sem uploads da anterior.
+bool switchDuringUpload(Bench &bench, const domain::Document &picture)
+{
+    ui::CanvasView &canvas = bench.canvas();
+    canvas.showPicture(picture);
+    bench.frame();
+    if (canvas.isUpToDate()) {
+        return false;
+    }
+    constexpr domain::Rgba red {.r = 255, .a = 255};
+    canvas.showPicture({256, 256,
+        {{.id = 1, .name = "Red", .pixels = domain::TiledImage::filled(256, 256, red)}}});
+    bench.frame();
+    if (!canvas.isUpToDate()) {
+        return false;
+    }
+    const QImage shown = canvas.grabFramebuffer();
+    return !shown.isNull() && shown.pixelColor(shown.rect().center()) == QColor(Qt::red);
+}
+
 int run(int argc, char **argv)
 {
     const QApplication app(argc, argv);
@@ -496,6 +523,13 @@ int run(int argc, char **argv)
     std::puts(std::format("window {}x{} at {}x, {} layers, groups {}", window.width(),
         window.height(), window.devicePixelRatio(), picture.layers().size(), groups.size())
             .c_str());
+    if (wants("switch")) {
+        if (!switchDuringUpload(bench, picture)) {
+            static_cast<void>(std::fputs("switch during upload failed\n", stderr));
+            return 1;
+        }
+        std::puts("switch during upload: ready in one frame");
+    }
     bench.step("open the picture", [&] {
         window.openPicture(picture);
         bench.settle();

@@ -9,6 +9,7 @@ class FakePrompts final : public click::ui::Prompts {
 public:
     click::ui::UnsavedChoice unsavedAnswer = click::ui::UnsavedChoice::Cancel;
     std::optional<click::ui::ChosenFile> fileAnswer;
+    QStringList filesToOpen;
     QStringList askedToSave;
     QStringList suggestedNames;
     std::optional<click::application::SaveFormat> suggestedFormat;
@@ -25,6 +26,12 @@ public:
     {
         askedToSave << name;
         return unsavedAnswer;
+    }
+
+    [[nodiscard]] QStringList chooseOpenFiles(
+        QWidget * /*parent*/, const QString & /*title*/, const QString & /*filter*/) override
+    {
+        return filesToOpen;
     }
 
     [[nodiscard]] std::optional<click::ui::ChosenFile> chooseSaveFile(QWidget * /*parent*/,

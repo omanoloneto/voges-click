@@ -6,7 +6,9 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstring>
 #include <map>
+#include <set>
 #include <utility>
 
 namespace click::domain {
@@ -38,20 +40,28 @@ bool isTransparent(const Tile &tile)
     return true;
 }
 
+struct PixelRows {
+    std::span<const std::uint8_t> bytes;
+    std::size_t stride;
+};
+
+PixelRows rowsOf(const RgbaImage &image)
+{
+    return {.bytes = image.bytes(), .stride = toSize(image.width()) * bytesPerPixel};
+}
+
 // Copia area de source para target, cada um com seu canto de origem na imagem.
-void copyArea(const RgbaImage &source, int sourceLeft, int sourceTop, RgbaImage &target,
-    int targetLeft, int targetTop, const PixelRect &area)
+void copyArea(PixelRows source, int sourceLeft, int sourceTop, RgbaImage &target, int targetLeft,
+    int targetTop, const PixelRect &area)
 {
     const std::size_t rowBytes = toSize(area.width()) * bytesPerPixel;
     for (int y = area.top; y < area.bottom; ++y) {
         const std::size_t from =
-            (toSize(y - sourceTop) * toSize(source.width()) + toSize(area.left - sourceLeft))
-            * bytesPerPixel;
+            toSize(y - sourceTop) * source.stride + toSize(area.left - sourceLeft) * bytesPerPixel;
         const std::size_t to =
             (toSize(y - targetTop) * toSize(target.width()) + toSize(area.left - targetLeft))
             * bytesPerPixel;
-        std::ranges::copy(
-            source.bytes().subspan(from, rowBytes), target.bytes().subspan(to).begin());
+        std::ranges::copy(source.bytes.subspan(from, rowBytes), target.bytes().subspan(to).begin());
     }
 }
 
@@ -112,7 +122,34 @@ TiledImage TiledImage::filled(int width, int height, Rgba color)
 
 TiledImage TiledImage::fromImage(const RgbaImage &image)
 {
-    return transparent(image.width(), image.height()).patched(image, 0, 0);
+    const PixelRows rows = rowsOf(image);
+    return fromRgba(image.width(), image.height(), rows.bytes, rows.stride);
+}
+
+TiledImage TiledImage::fromRgba(
+    int width, int height, std::span<const std::uint8_t> pixels, std::size_t stride)
+{
+    TiledImage result(width, height, 0, 0);
+    assert(stride >= toSize(width) * bytesPerPixel && pixels.size() / stride >= toSize(height));
+    const PixelRows source {.bytes = pixels, .stride = stride};
+    // A GPU já compartilha texturas por endereço. Procura cópias exatas só
+    // ao importar a camada, sem manter índice ou comparar tiles ao pintar.
+    const auto byPixels = [](const SharedTile &left, const SharedTile &right) {
+        return std::memcmp(left->bytes().data(), right->bytes().data(), left->bytes().size()) < 0;
+    };
+    std::set<SharedTile, decltype(byPixels)> distinct;
+    for (int row = 0; row < result.rows(); ++row) {
+        for (int column = 0; column < result.m_columns; ++column) {
+            const PixelRect area = result.areaAt(column, row);
+            Tile tile(tileSize, tileSize);
+            copyArea(source, 0, 0, tile, area.left, area.top, area);
+            if (SharedTile ready = finished(std::move(tile)); ready != nullptr) {
+                result.m_tiles[result.cellIndex(column, row)] =
+                    *distinct.insert(std::move(ready)).first;
+            }
+        }
+    }
+    return result;
 }
 
 std::vector<const Tile *> TiledImage::tiles() const
@@ -139,6 +176,21 @@ std::vector<TiledImage::PlacedTile> TiledImage::placedTiles() const
     return placed;
 }
 
+TiledImage TiledImage::withTiles(std::span<const PlacedTile> replacements) const
+{
+    TiledImage next(*this);
+    for (const auto &placed : replacements) {
+        const int column = (placed.left - m_startX) / tileSize;
+        const int row = (placed.top - m_startY) / tileSize;
+        assert(placed.left == tileLeft(column) && placed.top == tileTop(row));
+        assert(tileAt(column, row) != nullptr);
+        assert(placed.tile != nullptr && placed.tile->width() == tileSize
+            && placed.tile->height() == tileSize);
+        next.m_tiles[cellIndex(column, row)] = placed.tile;
+    }
+    return next;
+}
+
 TiledImage TiledImage::patched(const RgbaImage &patch, int x, int y, const Changes &changes) const
 {
     TiledImage next(*this);
@@ -157,7 +209,7 @@ TiledImage TiledImage::patched(const RgbaImage &patch, int x, int y, const Chang
             }
             const SharedTile &old = tileAt(column, row);
             Tile tile = old == nullptr ? Tile(tileSize, tileSize) : Tile(*old);
-            copyArea(patch, x, y, tile, tileLeft(column), tileTop(row), covered);
+            copyArea(rowsOf(patch), x, y, tile, tileLeft(column), tileTop(row), covered);
             next.m_tiles[cellIndex(column, row)] = finished(std::move(tile));
         }
     }
@@ -194,8 +246,8 @@ TiledImage TiledImage::resized(const PixelRect &newBounds) const
             }
             // cortado ao meio: o pedaço que saiu não pode voltar se a imagem crescer de novo
             Tile tile(tileSize, tileSize);
-            copyArea(*old, next.tileLeft(column), next.tileTop(row), tile, next.tileLeft(column),
-                next.tileTop(row), visible);
+            copyArea(rowsOf(*old), next.tileLeft(column), next.tileTop(row), tile,
+                next.tileLeft(column), next.tileTop(row), visible);
             next.m_tiles[next.cellIndex(column, row)] = finished(std::move(tile));
         }
     }
@@ -233,7 +285,7 @@ RgbaImage TiledImage::region(const PixelRect &area) const
     RgbaImage image(area.width(), area.height());
     visitTiles(
         area, [&image, &area](const Tile &tile, const PixelRect &part, int tileLeft, int tileTop) {
-            copyArea(tile, tileLeft, tileTop, image, area.left, area.top, part);
+            copyArea(rowsOf(tile), tileLeft, tileTop, image, area.left, area.top, part);
         });
     return image;
 }

@@ -21,6 +21,7 @@
 #include <memory>
 #include <numbers>
 #include <random>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -165,12 +166,15 @@ int run(int side)
     auto start = Clock::now();
     Document document = largePicture(side);
     std::size_t tiles = 0;
+    std::set<const Tile *> distinct;
     for (const Layer &layer : document.layers()) {
-        tiles += layer.pixels.tiles().size();
+        const auto placed = layer.pixels.tiles();
+        tiles += placed.size();
+        distinct.insert(placed.begin(), placed.end());
     }
     report("build the picture",
-        std::format("{:8.0f} ms, {} tiles, {} MB", millisecondsSince(start), tiles,
-            static_cast<std::int64_t>(tiles) * tileBytes / megabyte));
+        std::format("{:8.0f} ms, {} tiles, {} distinct, {} MB", millisecondsSince(start), tiles,
+            distinct.size(), static_cast<std::int64_t>(distinct.size()) * tileBytes / megabyte));
 
     std::uint64_t sum = 0;
     start = Clock::now();

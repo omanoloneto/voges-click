@@ -177,4 +177,16 @@ Rgba applyColorMatrix(const ColorMatrix &matrix, Rgba color)
     return {.r = out[0], .g = out[1], .b = out[2], .a = out[3]};
 }
 
+void adjustColors(RgbaImage &tile, const PixelRect &area, const ColorMatrix &matrix)
+{
+    for (int y = area.top; y < area.bottom; ++y) {
+        for (int x = area.left; x < area.right; ++x) {
+            const Rgba before = tile.pixel(x, y);
+            if (before.a != 0) {
+                tile.setPixel(x, y, applyColorMatrix(matrix, before));
+            }
+        }
+    }
+}
+
 } // namespace click::domain
